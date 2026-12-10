@@ -249,6 +249,39 @@ test('CSV-Export lässt sich wieder einlesen', () => {
   assert.deepEqual(L.parseCSV(L.toCSV(rows, ';'), ';'), rows);
 });
 
+console.log('\nTagesziel');
+{
+  // Tage als Zahlen: Schlüssel "d0" = heute, "d1" = gestern, ...
+  const kb = i => 'd' + String(1000 - i).padStart(4, '0');   // absteigend sortierbar wie Datumsschlüssel
+  const set = (...offs) => new Set(offs.map(kb));
+  test('Serie: zählt Tage mit erreichtem Ziel, heute erst wenn geschafft', () => {
+    assert.equal(L.goalStreak(set(1, 2, 3), set(), kb(0), kb), 3);
+    assert.equal(L.goalStreak(set(0, 1, 2, 3), set(), kb(0), kb), 4);
+    assert.equal(L.goalStreak(set(2, 3), set(), kb(0), kb), 0, 'gestern verpasst = Serie weg');
+  });
+  test('Serie: Joker-Tage halten die Serie, zählen aber nicht mit', () => {
+    assert.equal(L.goalStreak(set(1, 3, 4), set(2), kb(0), kb), 3);
+  });
+  test('Joker: ein verpasster Tag wird mit einem Joker gerettet', () => {
+    const r = L.applyFreezes(set(2, 3, 4), set(), 1, kb(2), kb);
+    assert.deepEqual(r, { freezes: 0, used: [kb(1)], lost: false });
+  });
+  test('Joker: reichen sie nicht für die ganze Lücke, werden keine verschwendet', () => {
+    const r = L.applyFreezes(set(4, 5), set(), 1, kb(4), kb);   // gestern, vorgestern, vor 3 Tagen verpasst
+    assert.deepEqual(r, { freezes: 1, used: [], lost: true });
+  });
+  test('Joker: ohne laufende Serie wird keiner verbraucht', () => {
+    const r = L.applyFreezes(set(), set(), 2, kb(3), kb);
+    assert.deepEqual(r, { freezes: 2, used: [], lost: false });
+  });
+  test('Joker: nichts verpasst, nichts zu tun', () => {
+    assert.deepEqual(L.applyFreezes(set(1), set(), 2, kb(2), kb), { freezes: 2, used: [], lost: false });
+  });
+  test('Längste Serie', () => {
+    assert.equal(L.longestStreak(set(1, 2, 5, 6, 7, 8, 10), set(9), 20, kb), 5);
+  });
+}
+
 console.log('\nDatum');
 test('Lerntag wechselt um 4 Uhr', () => {
   const at = (h) => new Date(2026, 11, 10, h, 30).getTime();

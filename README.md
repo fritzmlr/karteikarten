@@ -18,6 +18,15 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 - Lautsprecher-Knopf neben dem Wort und neben dem Beispielsatz: liest die Aussprache vor. Es nutzt die eingebaute Sprachausgabe des iPhones, offline und kostenlos, standardmäßig mit australischer Stimme. Unter Einstellungen → Aussprache lassen sich Stimme und Tempo wählen und das automatische Vorlesen einschalten.
 - Ist alles Fällige erledigt, holt „Weiter üben“ 20 neue Karten oder zieht die nächsten Wiederholungen vor. Das geht beliebig oft.
 
+## Tagesziel und Motivation
+- **Tagesziel** (Standard 100 Karten, alle Stapel zusammen, in den Einstellungen änderbar). Jede Bewertung zählt, auch Bonus-Karten.
+- **Startseite:** Ring mit „x von 100“, Begrüßung, wie viele Karten noch fehlen und wie lange das ungefähr dauert. Dazu eine Wochenleiste mit Häkchen für jeden Tag mit erreichtem Ziel.
+- **Serie** 🔥: Tage am Stück mit erreichtem Ziel. Ab 18 Uhr warnt die App, wenn die Serie heute noch fehlt.
+- **Joker** 🧊: Für 7 Tage am Stück gibt es einen Joker, höchstens 2. Er rettet automatisch einen verpassten Tag. Reichen die Joker für eine Lücke nicht, werden keine verschwendet.
+- **Unterwegs:** Fortschrittsbalken zum Tagesziel, Meilensteine (Viertel, Halbzeit, „Nur noch 10!“), Kombo für richtige Antworten in Folge, gelegentliches Lob. Ist ein Stapel vor dem Ziel leer, startet automatisch die nächste Runde.
+- **Ziel erreicht:** Konfetti, Ton (abschaltbar), Serie und Joker im Überblick. Neue Tagesrekorde werden gemeldet.
+- Optional: Name für die Begrüßung, Zahl am App-Symbol mit den noch fehlenden Karten.
+
 ## Dateien
 - `index.html`: die ganze App (Oberfläche, Logik, Speicher)
 - `sw.js`: Service Worker für den Offline-Betrieb
@@ -25,7 +34,7 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 - `tests/run-tests.mjs`: Tests der Lernlogik (`node tests/run-tests.mjs`)
 
 ## Updates
-Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v3`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
+Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v4`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
 
 ## So plant FSRS (Kurzfassung)
 - **Abrufwahrscheinlichkeit:** R(t, S) = (1 + F · t / S)^(−w20), mit F = 0,9^(−1/w20) − 1. Nach S Tagen ist R genau 90 %.

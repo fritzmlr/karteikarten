@@ -19,7 +19,7 @@
   --text: #eef0f4; --muted: #a6aebb; --faint: #858d9b;
   --accent: #4fc3b0; --accent-ink: #052019; --accent-soft: rgba(79, 195, 176, .14);
   --new: #82b4ff; --learn: #ff9e7d; --due: #80d89c;
-  --again: #ff7b70; --hard: #f3bb52; --good: #62d28d; --easy: #6eb1f7;
+  --gold: #ffc857; --again: #ff7b70; --hard: #f3bb52; --good: #62d28d; --easy: #6eb1f7;
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
   --round: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -138,6 +138,47 @@ h2 { font-size: 13px; margin: 26px 4px 8px; color: var(--muted); font-weight: 60
 .swipe-label.r { left: 18px; color: var(--good); border: 2px solid var(--good); transform: rotate(-8deg); }
 .card.fly { transition: transform .2s ease-in, opacity .2s ease-in; }
 .card.snap { transition: transform .2s var(--ease); }
+/* Tagesziel */
+.goal-card { display: flex; align-items: center; gap: 16px; background: linear-gradient(135deg, #172129 0%, #141821 100%);
+  border: 1px solid rgba(255, 255, 255, .06); border-radius: 26px; padding: 16px 16px 16px 14px; margin: 2px 0 10px; }
+.ring { position: relative; width: 116px; height: 116px; flex: none; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 11; stroke-linecap: round; }
+.ring .track { stroke: var(--surface3); }
+.ring .bar { stroke: var(--accent); transition: stroke-dashoffset .8s var(--ease); }
+.ring.done .bar { stroke: var(--gold); }
+.ring .c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring .c b { font: 800 32px/1 var(--round); font-variant-numeric: tabular-nums; }
+.ring .c span { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+.ring.done .c b { color: var(--gold); }
+.goal-text { flex: 1; min-width: 0; }
+.goal-text .hi { font-size: 14px; color: var(--muted); }
+.goal-text .msg { font: 750 21px/1.2 var(--round); margin: 3px 0 5px; }
+.goal-text .sub { font-size: 13.5px; color: var(--muted); line-height: 1.35; }
+.week { background: var(--surface); border: 1px solid rgba(255, 255, 255, .04); border-radius: 20px; padding: 12px 10px 10px; margin-bottom: 12px; }
+.week-top { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); margin: 0 4px 10px; }
+.week-top b { color: var(--text); font: 700 16px var(--round); }
+.week-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.week .d { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 12px; color: var(--faint); }
+.week .dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface2); font: 700 13px var(--round); }
+.week .met .dot { background: var(--accent); color: var(--accent-ink); }
+.week .frz .dot { background: rgba(130, 180, 255, .22); }
+.week .today { color: var(--text); font-weight: 650; }
+.week .today .dot { box-shadow: inset 0 0 0 2.5px var(--accent); }
+.week .today.met .dot { box-shadow: none; }
+.week .future .dot { opacity: .45; }
+.combo { font: 800 14px var(--round); color: var(--gold); }
+.progress i.over { background: var(--gold); }
+.study-head .title b { color: var(--text); }
+#celebrate { position: fixed; inset: 0; z-index: 40; background: rgba(5, 7, 10, .84); display: flex; align-items: center; justify-content: center; padding: 22px; }
+#celebrate[hidden] { display: none; }
+.cele { background: var(--surface); border: 1px solid rgba(255, 255, 255, .06); border-radius: 30px; padding: 26px 20px 16px; text-align: center; max-width: 390px; width: 100%; animation: pop .45s var(--ease); }
+.cele .big { font-size: 66px; line-height: 1; }
+.cele h1 { margin: 12px 0 6px; font-size: 28px; }
+.cele p { color: var(--muted); margin: 4px 0; }
+.cele .hero { margin: 16px 0 6px; }
+.cele .extra { color: var(--gold); font-weight: 650; margin-top: 10px; }
+#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 45; width: 100%; height: 100%; }
 .front-row { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
 .speak { width: 44px; height: 44px; border-radius: 50%; background: var(--surface3); color: var(--accent); display: inline-grid; place-items: center; flex: none; vertical-align: middle; }
 .speak svg { width: 22px; height: 22px; }
@@ -238,6 +279,7 @@ select, input[type=number], input[type=text] { background: var(--surface2); bord
   <nav id="bottom"></nav>
 </div>
 <div id="sheet" hidden></div>
+<div id="celebrate" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file-csv" class="file-input" tabindex="-1" aria-hidden="true">
 <input type="file" id="file-backup" class="file-input" tabindex="-1" aria-hidden="true">
@@ -405,6 +447,41 @@ var Logic = (function () {
     return keyOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - i, 12));
   }
 
+  // ---------- Tagesziel: Serie und Joker ----------
+  // met/frz: Sets mit Lerntag-Schlüsseln (Ziel erreicht / durch Joker gerettet); keyBefore(i) = Schlüssel vor i Tagen
+  function streakFrom(met, frz, start, keyBefore) {
+    let n = 0;
+    for (let i = start; i < start + 3650; i++) {
+      const k = keyBefore(i);
+      if (met.has(k)) n++; else if (frz.has(k)) continue; else break;
+    }
+    return n;
+  }
+  // Heute zählt mit, sobald das Ziel erreicht ist; sonst läuft die Serie bis gestern noch weiter
+  function goalStreak(met, frz, todayKey, keyBefore) { return streakFrom(met, frz, met.has(todayKey) ? 0 : 1, keyBefore); }
+  // Verpasste Tage seit dem letzten Öffnen: Joker nur einsetzen, wenn sie die ganze Lücke abdecken und es eine Serie zu retten gibt
+  function applyFreezes(met, frz, freezes, lastProcessed, keyBefore) {
+    const missed = [];
+    for (let i = 1; i <= 60; i++) {
+      const k = keyBefore(i);
+      if (lastProcessed && k <= lastProcessed) break;
+      if (!met.has(k) && !frz.has(k)) missed.push(i);
+    }
+    if (!missed.length) return { freezes, used: [], lost: false };
+    const before = streakFrom(met, frz, Math.max(...missed) + 1, keyBefore);
+    if (before > 0 && missed.length <= freezes)
+      return { freezes: freezes - missed.length, used: missed.map(keyBefore), lost: false };
+    return { freezes, used: [], lost: before > 0 };
+  }
+  function longestStreak(met, frz, days, keyBefore) {
+    let run = 0, best = 0;
+    for (let i = days; i >= 0; i--) {
+      const k = keyBefore(i);
+      if (met.has(k)) { run++; best = Math.max(best, run); } else if (!frz.has(k)) run = 0;
+    }
+    return best;
+  }
+
   // ---------- CSV ----------
   function countOutside(line, ch) {
     let n = 0, q = false;
@@ -519,7 +596,7 @@ var Logic = (function () {
   }
 
   return { State, Rating, DEFAULT_W, createScheduler, newCard, formatInterval, studyDayKey, studyDayStart, studyDayEnd,
-    dayKeyBefore, detectDelimiter, parseCSV, prepareImport, guessMapping, cleanField, rowsToCards, toCSV,
+    dayKeyBefore, streakFrom, goalStreak, applyFreezes, longestStreak, detectDelimiter, parseCSV, prepareImport, guessMapping, cleanField, rowsToCards, toCSV,
     FIELDS, FIELD_LABELS, MIN, DAY };
 })();
 // LOGIC-END
@@ -748,6 +825,178 @@ const Speech = {
 if (Speech.ok) speechSynthesis.onvoiceschanged = () => { if (view === 'settings' && !document.activeElement.matches('input, select')) render(); };
 const speakBtn = (what, label) => Speech.ok ? `<button class="speak" data-action="speak" data-what="${what}" aria-label="${label}">${ICON.speaker}</button>` : '';
 
+// ---------- Tagesziel, Serie, Joker, Belohnungen ----------
+const goal = () => S.settings.dailyGoal || 100;
+const todayCount = () => todayLogs().length;
+const keyBefore = i => L.dayKeyBefore(Date.now(), S.settings.rollover, i);
+const metSet = () => new Set(Object.keys(S.meta.goalDays || {}));
+const freezeSet = () => new Set(Object.keys(S.meta.freezeDays || {}));
+const goalStreak = () => L.goalStreak(metSet(), freezeSet(), todayKey(), keyBefore);
+const MAX_FREEZES = 2, FREEZE_EVERY = 7;
+let pendingNotice = null;
+
+// Beim Öffnen: verpasste Tage seit dem letzten Mal prüfen und ggf. Joker einsetzen
+function processMissedDays() {
+  const yesterday = keyBefore(1);
+  if (!S.meta.goalProcessed) { S.meta.goalProcessed = yesterday; saveMeta('goalProcessed'); return; }
+  if (S.meta.goalProcessed >= yesterday) return;
+  const r = L.applyFreezes(metSet(), freezeSet(), S.meta.freezes || 0, S.meta.goalProcessed, keyBefore);
+  if (r.used.length) {
+    for (const d of r.used) S.meta.freezeDays[d] = true;
+    S.meta.freezes = r.freezes;
+    saveMeta('freezeDays'); saveMeta('freezes');
+    pendingNotice = r.used.length === 1 ? '🧊 Ein Joker hat deine Serie gerettet!' : `🧊 ${r.used.length} Joker haben deine Serie gerettet!`;
+  } else if (r.lost) pendingNotice = 'Neue Serie, neues Glück – heute geht\'s wieder los! 💪';
+  S.meta.goalProcessed = yesterday; saveMeta('goalProcessed');
+}
+// Einmalig nach dem Laden des ganzen Verlaufs: frühere Tage mit erreichtem Ziel und Tagesrekord nachtragen
+function backfillGoals() {
+  if (S.meta.goalBackfilled) return;
+  const roll = S.settings.rollover, per = new Map(), tk = todayKey();
+  for (const r of S.revlog) { const k = L.studyDayKey(r.ts, roll); per.set(k, (per.get(k) || 0) + 1); }
+  let best = { n: 0, day: null };
+  for (const [k, n] of per) {
+    if (n >= goal()) S.meta.goalDays[k] = true;
+    if (k !== tk && n > best.n) best = { n, day: k };
+  }
+  S.meta.best = best; S.meta.goalBackfilled = true;
+  saveMeta('goalDays'); saveMeta('best'); saveMeta('goalBackfilled');
+}
+function secsPerCard() {
+  const recent = S.revlog.slice(-300).map(r => r.dur).filter(d => d > 0);
+  return recent.length >= 10 ? recent.reduce((a, b) => a + b, 0) / recent.length / 1000 : 7;
+}
+const minutesFor = n => Math.max(1, Math.round(n * secsPerCard() / 60));
+function greeting() {
+  const h = new Date().getHours();
+  const t = h < 5 ? 'Hey Nachteule' : h < 11 ? 'Guten Morgen' : h < 14 ? 'Mahlzeit' : h < 18 ? 'Hallo' : 'Guten Abend';
+  return t + (S.settings.name ? ', ' + S.settings.name : '') + '!';
+}
+function goalMessage(c, g, streak) {
+  const left = g - c, h = new Date().getHours(), mins = minutesFor(Math.max(0, left));
+  if (left <= 0) return { msg: c >= g * 1.5 ? 'Wahnsinn – weit über dem Ziel!' : 'Tagesziel geschafft! 🎉', sub: c > g ? `${plural(c - g, 'Bonus-Karte', 'Bonus-Karten')} obendrauf. Jede weitere macht dich besser.` : 'Alles ab jetzt ist Bonus.' };
+  if (streak > 0 && h >= 18) return { msg: `Rette deine Serie: noch ${left}!`, sub: `🔥 ${streak} ${streak === 1 ? 'Tag steht' : 'Tage stehen'} auf dem Spiel · ≈ ${mins} Min` };
+  if (c === 0) return { msg: `${g} Karten warten auf dich`, sub: `Fang mit 10 an – der Rest kommt von selbst. 5 Pausen à ${Math.ceil(g / 5)} Karten.` };
+  if (left <= 10) return { msg: `Nur noch ${left}!`, sub: `Das ist in ${mins === 1 ? 'einer Minute' : mins + ' Minuten'} erledigt.` };
+  if (c >= g * 0.75) return { msg: `Fast da – noch ${left}!`, sub: `≈ ${mins} Min bis zum Ziel` };
+  if (c >= g / 2) return { msg: `Über die Hälfte! Noch ${left}.`, sub: `≈ ${mins} Min · eine Pause reicht fast` };
+  return { msg: `Noch ${left} Karten`, sub: `≈ ${mins} Min · ${Math.ceil(left / 20)} ${Math.ceil(left / 20) === 1 ? 'Pause' : 'Pausen'} à 20 Karten` };
+}
+function ringHTML(c, g) {
+  const R = 52, C = 2 * Math.PI * R, pct = Math.min(1, c / g);
+  return `<div class="ring ${c >= g ? 'done' : ''}"><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="${R}"/>
+    <circle class="bar" cx="60" cy="60" r="${R}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct)).toFixed(1)}"/></svg>
+    <div class="c"><b>${c}</b><span>von ${g}</span></div></div>`;
+}
+function weekHTML(streak) {
+  const now = Date.now(), roll = S.settings.rollover;
+  const start = new Date(L.studyDayStart(now, roll));
+  const wd = (start.getDay() + 6) % 7;               // Montag = 0
+  const met = metSet(), frz = freezeSet(), names = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  let days = '';
+  for (let j = 0; j < 7; j++) {
+    const off = wd - j, k = L.dayKeyBefore(now, roll, off);
+    const cls = [off === 0 ? 'today' : '', off < 0 ? 'future' : '', met.has(k) ? 'met' : '', frz.has(k) ? 'frz' : ''].join(' ');
+    const inner = met.has(k) ? '✓' : frz.has(k) ? '🧊' : '';
+    days += `<div class="d ${cls}"><div class="dot">${inner}</div>${names[j]}</div>`;
+  }
+  const fz = S.meta.freezes || 0;
+  return `<div class="week"><div class="week-top"><span><b class="flame">🔥 ${streak}</b> ${streak === 1 ? 'Tag' : 'Tage'} Serie</span>
+    <span title="Joker retten deine Serie an einem verpassten Tag">🧊 ${fz}/${MAX_FREEZES} Joker</span></div><div class="week-days">${days}</div></div>`;
+}
+// Töne (sehr kurz, nur bei Meilensteinen und beim Ziel)
+let actx = null;
+function chime(kind) {
+  if (S.settings.sounds === false) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const notes = kind === 'goal' ? [523.25, 659.25, 783.99, 1046.5] : [659.25, 987.77];
+    notes.forEach((f, i) => {
+      const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + i * 0.11;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.45);
+    });
+  } catch (_) {}
+}
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = document.createElement('canvas'); cv.id = 'confetti'; document.body.appendChild(cv);
+  const dpr = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const x = cv.getContext('2d'); x.scale(dpr, dpr);
+  const cols = ['#4fc3b0', '#ffc857', '#ff7b70', '#6eb1f7', '#62d28d', '#ffffff'];
+  const P = Array.from({ length: 150 }, () => ({ x: W / 2 + (Math.random() - .5) * 90, y: H * .38, vx: (Math.random() - .5) * 13,
+    vy: -Math.random() * 15 - 4, r: Math.random() * 6 + 5, c: cols[Math.random() * cols.length | 0], a: Math.random() * 6, va: (Math.random() - .5) * .35 }));
+  const t0 = performance.now(); let last = t0;
+  (function frame(t) {
+    const dt = Math.min(32, t - last) / 16; last = t;
+    x.clearRect(0, 0, W, H);
+    for (const p of P) {
+      p.vy += 0.33 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt;
+      x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.fillStyle = p.c; x.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); x.restore();
+    }
+    if (t - t0 < 2400) requestAnimationFrame(frame); else cv.remove();
+  })(t0);
+}
+const PRAISE = ['Stark! 💪', 'Du bist im Flow. 🌊', 'Läuft bei dir!', 'Sauber! ✨', 'Weiter so!', 'Dein Englisch wird jeden Tag besser.',
+  'Good on ya, mate! 🇦🇺', 'Too easy! 😎', 'Ripper! 🦘', 'Fair dinkum – du bist gut!', 'Jede Karte zählt. 👊'];
+function milestoneText(c, g, combo) {
+  const left = g - c;
+  if (left === 10 || left === 5 || left === 3 || left === 1) return { t: left === 1 ? 'Noch eine einzige Karte! 🎯' : `Nur noch ${left}! 🎯`, sound: left === 10 };
+  const marks = { [Math.max(5, Math.round(g * 0.1))]: 'Guter Start – du bist warm! 💪', [Math.round(g * 0.25)]: 'Ein Viertel geschafft!',
+    [Math.round(g * 0.5)]: 'Halbzeit! 🔥', [Math.round(g * 0.75)]: 'Drei Viertel – das Ziel ist in Sicht!' };
+  if (left > 10 && marks[c]) return { t: `${plural(c, 'Karte', 'Karten')} – ${marks[c]}`, sound: c !== Math.max(5, Math.round(g * 0.1)) };
+  if (combo >= 10 && combo % 10 === 0) return { t: `🔥 ${combo} richtig in Folge!`, sound: false };
+  if (Math.random() < 0.07) return { t: PRAISE[Math.random() * PRAISE.length | 0], sound: false };
+  return null;
+}
+// Nach jeder Bewertung: Ziel, Rekord, Meilensteine
+function afterRating(g) {
+  study.combo = g > 1 ? (study.combo || 0) + 1 : 0;
+  const c = todayCount(), G = goal(), tk = todayKey();
+  updateBadge();
+  if (c >= G && !S.meta.goalDays[tk]) {
+    S.meta.goalDays[tk] = true; saveMeta('goalDays');
+    const streak = goalStreak();
+    let freezeEarned = false;
+    if (streak > 0 && streak % FREEZE_EVERY === 0 && (S.meta.freezes || 0) < MAX_FREEZES && S.meta.freezeEarnedDay !== tk) {
+      S.meta.freezes = (S.meta.freezes || 0) + 1; S.meta.freezeEarnedDay = tk; saveMeta('freezes'); saveMeta('freezeEarnedDay'); freezeEarned = true;
+    }
+    return celebrate({ c, streak, freezeEarned });
+  }
+  // Tagesrekord (erst wenn es einen nennenswerten alten Rekord gibt)
+  if (S.meta.goalBackfilled) {
+    const b = S.meta.best || { n: 0, day: null };
+    if (c > b.n) {
+      const announce = b.day !== tk && b.n >= 20;
+      S.meta.best = { n: c, day: tk }; saveMeta('best');
+      if (announce) { chime('milestone'); return toast(`🏆 Neuer Tagesrekord: ${c} Karten!`); }
+    }
+  }
+  const m = milestoneText(c, G, study.combo);
+  if (m) { toast(m.t); if (m.sound) chime('milestone'); }
+}
+function celebrate({ c, streak, freezeEarned }) {
+  chime('goal'); confetti();
+  const mins = Math.round(todayLogs().reduce((a, r) => a + (r.dur || 0), 0) / MIN);
+  const el = $('#celebrate');
+  el.innerHTML = `<div class="cele" role="dialog" aria-label="Tagesziel geschafft"><div class="big">🎉</div><h1>Tagesziel geschafft!</h1>
+    <p>${c} Karten in ${mins} Minuten.${S.settings.name ? ' Stark, ' + esc(S.settings.name) + '!' : ' Stark!'}</p>
+    <div class="hero"><div class="acc"><b>🔥 ${streak}</b><span>${streak === 1 ? 'Tag' : 'Tage'} Serie</span></div>
+      <div><b>${c}</b><span>Karten</span></div><div><b>🧊 ${S.meta.freezes || 0}</b><span>Joker</span></div></div>
+    ${freezeEarned ? `<p class="extra">+1 Joker verdient für ${streak} Tage am Stück! 🧊</p>` : streak % FREEZE_EVERY ? `<p>Noch ${FREEZE_EVERY - streak % FREEZE_EVERY} ${FREEZE_EVERY - streak % FREEZE_EVERY === 1 ? 'Tag' : 'Tage'} bis zum nächsten Joker.</p>` : ''}
+    <button class="btn primary" data-action="cele-close">Weiter lernen (Bonus)</button>
+    <button class="btn" data-action="cele-home">Fertig für heute</button></div>`;
+  el.hidden = false;
+}
+function updateBadge() {
+  if (!S.settings.badge || !('setAppBadge' in navigator)) return;
+  const left = Math.max(0, goal() - todayCount());
+  (left ? navigator.setAppBadge(left) : navigator.clearAppBadge()).catch(() => {});
+}
+
 // ---------- Darstellung ----------
 let lastView = null;
 function render() {
@@ -799,7 +1048,6 @@ function renderDecks() {
       <button class="btn" style="margin:0 0 10px" data-action="load-sample">Beispielstapel laden (10 Karten)</button>`);
     return;
   }
-  const today = todayLogs();
   let dueAll = 0, best = null, bestN = -1;
   const list = S.decks.map(d => {
     const c = counts(d.id), n = c.new + c.learn + c.due;
@@ -807,10 +1055,10 @@ function renderDecks() {
     if (n > bestN) { best = d; bestN = n; }
     return { d, c, n };
   });
-  html += `<div class="hero">
-    <div><b>${today.length}</b><span>heute gelernt</span></div>
-    <div><b>${revlogLoad.complete ? streakDays(S.revlog) : '…'}</b><span>Tage Serie</span></div>
-    <div class="acc"><b>${dueAll}</b><span>jetzt dran</span></div></div>`;
+  const c = todayCount(), G = goal(), streak = goalStreak(), gm = goalMessage(c, G, streak);
+  html += `<div class="goal-card">${ringHTML(c, G)}<div class="goal-text"><div class="hi">${esc(greeting())}</div>
+    <div class="msg">${gm.msg}</div><div class="sub">${gm.sub}</div></div></div>`;
+  html += weekHTML(streak);
   html += backupBanner();
   for (const { d, c } of list) {
     const tot = Math.max(1, c.total);
@@ -825,15 +1073,16 @@ function renderDecks() {
   }
   $('#main').innerHTML = html;
   // Großer Knopf unten im Daumenbereich
-  const cta = dueAll
-    ? `<button class="cta" data-action="open-deck" data-id="${best.id}"><div><b>Lernen starten</b><span>${esc(best.name)} · ${plural(bestN, 'Karte', 'Karten')}</span></div>${ICON.play}</button>`
-    : `<button class="cta calm" data-action="open-deck" data-id="${best.id}"><div><b>Alles erledigt</b><span>Trotzdem weiter üben?</span></div>${ICON.play}</button>`;
+  const left = G - c;
+  const cta = left > 0
+    ? `<button class="cta" data-action="open-deck" data-id="${best.id}"><div><b>${c ? 'Weiter zum Tagesziel' : 'Los geht\'s!'}</b><span>noch ${left} Karten · ≈ ${minutesFor(left)} Min · ${esc(best.name)}</span></div>${ICON.play}</button>`
+    : `<button class="cta ${dueAll ? '' : 'calm'}" data-action="open-deck" data-id="${best.id}"><div><b>Bonus-Runde</b><span>Ziel geschafft · ${dueAll ? plural(dueAll, 'Karte', 'Karten') + ' noch fällig' : 'jede Karte extra zählt'}</span></div>${ICON.play}</button>`;
   renderTabs(cta);
 }
 
 // ----- Lernen -----
 function openDeck(id) {
-  study = { deckId: id, current: null, currentAhead: false, revealed: false, shownAt: 0, undo: [], ahead: 0, lastId: null, reviewed: 0 };
+  study = { deckId: id, current: null, currentAhead: false, revealed: false, shownAt: 0, undo: [], ahead: 0, lastId: null, reviewed: 0, combo: 0 };
   view = 'study';
   lastView = 'study';
   showNext();
@@ -843,7 +1092,16 @@ let tapLock = 0;           // Schutz vor Doppeltippen: kurz nach Aufdecken/Bewer
 const TAP_LOCK_MS = 280;
 function showNext() {
   clearTimeout(doneTimer);
-  const n = nextCard();
+  let n = nextCard();
+  // Tagesziel noch nicht erreicht: ohne Pause automatisch die nächste Runde starten
+  if (!n && todayCount() < goal()) {
+    const how = extendSession();
+    if (how) {
+      study.lastId = null;
+      n = nextCard();
+      if (n) toast(how === 'new' ? `Neue Runde – weiter zum Tagesziel! 🚀` : `Wiederholungen vorgezogen – weiter zum Tagesziel!`);
+    }
+  }
   study.current = n ? n.card : null;
   study.currentAhead = n ? n.ahead : false;
   study.revealed = false;
@@ -853,12 +1111,12 @@ function showNext() {
   if (study.current && S.settings.autoSpeak) Speech.say(study.current.front, $('.front-row .speak'));
   else Speech.stop();
 }
-function studyHeader(deck, cnt) {
-  const left = cnt ? cnt.new + cnt.learn + cnt.due + (study.currentAhead ? study.ahead : 0) : 0;
-  const pct = study.reviewed + left ? study.reviewed / (study.reviewed + left) * 100 : 100;
-  $('#top').innerHTML = `<div class="study-head"><button class="icon-btn" data-action="back" aria-label="Zurück zu den Stapeln">${ICON.back}</button>
-    <div class="mid"><div class="title">${esc(deck.name)}</div><div class="progress"><i style="width:${pct}%"></i></div></div>
-    <div class="spacer">${cnt ? left : ''}</div></div>`;
+function studyHeader(deck) {
+  const c = todayCount(), G = goal(), pct = Math.min(100, c / G * 100);
+  const combo = study.combo >= 3 ? `<span class="combo" title="richtig in Folge">🔥${study.combo}</span>` : '';
+  $('#top').innerHTML = `<div class="study-head"><button class="icon-btn" data-action="back" aria-label="Zurück zur Übersicht">${ICON.back}</button>
+    <div class="mid"><div class="title" title="${esc(deck.name)}">${c >= G ? '🎉 Ziel geschafft · ' : 'Tagesziel '}<b>${c}</b>/${G}</div><div class="progress"><i class="${c >= G ? 'over' : ''}" style="width:${pct}%"></i></div></div>
+    <div class="spacer">${combo}</div></div>`;
 }
 function renderStudy(isNew) {
   const deck = deckById(study.deckId);
@@ -866,7 +1124,7 @@ function renderStudy(isNew) {
   const c = study.current;
   if (!c) return renderDone(deck);
   const cnt = counts(deck.id);
-  studyHeader(deck, cnt);
+  studyHeader(deck);
   const kind = c.state === State.New ? 'new' : isLearning(c) ? 'learn' : 'due';
   const cur = k => kind === k && !study.currentAhead;
   let html = `<div class="study-wrap"><div class="study-chips">${chip(cnt.new, 'neu', 'new', cur('new'))}${chip(cnt.learn, 'lernen', 'learn', cur('learn'))}${chip(cnt.due, 'fällig', 'due', cur('due'))}</div>`;
@@ -899,7 +1157,7 @@ function renderStudy(isNew) {
   }
 }
 function renderDone(deck) {
-  studyHeader(deck, null);
+  studyHeader(deck);
   const cnt = counts(deck.id);
   const logs = todayLogs(deck.id);
   const n = logs.length, ms = logs.reduce((a, r) => a + (r.dur || 0), 0);
@@ -908,12 +1166,14 @@ function renderDone(deck) {
   if (cnt.later) doneTimer = setTimeout(() => {
     if (view === 'study' && study && !study.current) { study.lastId = null; showNext(); }
   }, Math.max(1000, cnt.soonest - LEARN_AHEAD - Date.now() + 500));
-  let html = `<div class="done"><div class="check">${ICON.check}</div><h1>Für heute fertig!</h1>`;
+  const left = goal() - todayCount();
+  let html = `<div class="done"><div class="check">${ICON.check}</div><h1>${left > 0 ? 'Stapel leer' : 'Für heute fertig!'}</h1>`;
   if (!cnt.total) html += `<p>Dieser Stapel hat noch keine Karten.</p>`;
+  else if (left > 0) html += `<p>Alles Fällige ist erledigt. Zum Tagesziel fehlen noch ${left} – lade weitere Karten oder nimm einen anderen Stapel.</p>`;
   else html += `<p>Stark – alles Fällige ist erledigt.</p>`;
   if (cnt.later) html += `<p>${plural(cnt.later, 'Karte', 'Karten')} aus der Lernphase ${cnt.later === 1 ? 'kommt' : 'kommen'} in ${L.formatInterval(cnt.soonest - Date.now())} wieder.</p>`;
   html += `<div class="hero"><div><b>${n}</b><span>Karten heute</span></div><div><b>${Math.round(ms / MIN)}</b><span>Minuten</span></div>
-    <div class="acc"><b>${revlogLoad.complete ? streakDays(S.revlog) : '…'}</b><span>Tage Serie</span></div></div></div>`;
+    <div class="acc"><b>🔥 ${goalStreak()}</b><span>Tage Serie</span></div></div></div>`;
   $('#main').innerHTML = html;
   const nonNew = cnt.total - cnt.newTotal;
   let btn = '';
@@ -922,12 +1182,19 @@ function renderDone(deck) {
   $('#bottom').innerHTML = btn + `<div class="study-bar"><button class="undo-btn" data-action="undo" aria-label="Letzte Bewertung rückgängig" ${study.undo.length ? '' : 'disabled'}>${ICON.undo}</button>
     <button class="btn" style="margin:0;flex:1;min-height:64px;border-radius:18px" data-action="back">Zurück zur Übersicht</button></div>`;
 }
-function continuePractice() {
+// Neuen Block holen: erst neue Karten, sonst die nächsten Wiederholungen vorziehen
+function extendSession() {
   const cnt = counts(study.deckId);
   if (cnt.newTotal > 0) {
     S.meta.extra[study.deckId] = { day: todayKey(), n: extraNew(study.deckId) + S.settings.blockSize };
     saveMeta('extra');
-  } else study.ahead = S.settings.blockSize;
+    return 'new';
+  }
+  if (cnt.total - cnt.newTotal > 0) { study.ahead = S.settings.blockSize; return 'ahead'; }
+  return null;
+}
+function continuePractice() {
+  extendSession();
   study.lastId = null;
   showNext();
 }
@@ -955,6 +1222,8 @@ function rate(g) {
   study.reviewed++;
   save(DB.write({ cards: [after], revlog: [log] }));
   showNext();
+  afterRating(g);
+  if (view === 'study' && study.current) studyHeader(deckById(study.deckId));
 }
 function undo() {
   const u = study && study.undo.pop();
@@ -964,6 +1233,8 @@ function undo() {
   if (!revlogLoad.complete) revlogLoad.removed.add(u.logId);
   if (u.ahead) study.ahead++;
   study.reviewed = Math.max(0, study.reviewed - 1);
+  study.combo = Math.max(0, (study.combo || 0) - 1);
+  setTimeout(updateBadge, 0);
   save(DB.write({ cards: [u.before] }, { revlog: [u.logId] }));
   tapLock = 0;
   study.current = u.before; study.currentAhead = u.ahead; study.revealed = false;
@@ -1028,8 +1299,7 @@ function renderStats() {
     const o = byDay.get(k) || { n: 0, ms: 0 }; o.n++; o.ms += r.dur || 0; byDay.set(k, o);
   }
   const tk = L.studyDayKey(now, roll);
-  let streak = 0, i = byDay.has(tk) ? 0 : 1;
-  while (byDay.has(L.dayKeyBefore(now, roll, i))) { streak++; i++; }
+  const streak = goalStreak();
   const today = byDay.get(tk) || { n: 0, ms: 0 };
 
   const days = [];
@@ -1051,10 +1321,25 @@ function renderStats() {
 
   let html = `<select data-action="stats-deck" style="width:100%;margin-bottom:12px"><option value="all">Alle Stapel</option>${S.decks.map(d => `<option value="${d.id}" ${statsDeck === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>`;
   html += `<div class="tiles">
-    <div class="tile"><div class="v">${streak}</div><div class="l">${streak === 1 ? 'Tag' : 'Tage'} Serie</div></div>
+    <div class="tile"><div class="v">${streak}</div><div class="l">${streak === 1 ? 'Tag' : 'Tage'} Serie 🔥</div></div>
     <div class="tile"><div class="v">${today.n}</div><div class="l">Karten heute</div></div>
     <div class="tile"><div class="v">${Math.round(today.ms / MIN)}</div><div class="l">Minuten heute</div></div></div>`;
-  if (!today.n && streak) html += `<div class="note" style="text-align:center">Lerne heute noch, um deine Serie zu halten.</div>`;
+  if (today.n < goal() && streak) html += `<div class="note" style="text-align:center">Noch ${goal() - today.n} Karten heute, dann wächst deine Serie auf ${streak + 1}.</div>`;
+  {
+    const met = metSet(), frz = freezeSet();
+    const first = S.revlog.length ? Math.ceil((now - S.revlog[0].ts) / DAY) + 1 : 0;
+    const longest = L.longestStreak(met, frz, Math.min(first, 3650), keyBefore);
+    let met30 = 0; for (let j = 0; j < 30; j++) if (met.has(keyBefore(j))) met30++;
+    const b = S.meta.best || { n: 0 };
+    html += `<h2>Tagesziel</h2><div class="panel">
+      <div class="kv"><span class="k">Ziel pro Tag</span><span class="v">${goal()} Karten</span></div>
+      <div class="kv"><span class="k">Aktuelle Serie</span><span class="v">🔥 ${streak} ${streak === 1 ? 'Tag' : 'Tage'}</span></div>
+      <div class="kv"><span class="k">Längste Serie</span><span class="v">${Math.max(longest, streak)} ${Math.max(longest, streak) === 1 ? 'Tag' : 'Tage'}</span></div>
+      <div class="kv"><span class="k">Ziel erreicht (letzte 30 Tage)</span><span class="v">${met30} von 30</span></div>
+      <div class="kv"><span class="k">Bester Tag</span><span class="v">🏆 ${Math.max(b.n || 0, today.n)} Karten</span></div>
+      <div class="kv"><span class="k">Joker</span><span class="v">🧊 ${S.meta.freezes || 0} von ${MAX_FREEZES}</span></div></div>
+      <div class="note">Für ${FREEZE_EVERY} Tage am Stück mit erreichtem Ziel gibt es einen Joker. Verpasst du einen Tag, rettet er automatisch deine Serie.</div>`;
+  }
   html += `<h2>Letzte 30 Tage</h2><div class="panel"><div class="chart">${days.map((d, idx) =>
     `<button data-action="bar" data-i="${idx}" class="${idx === 29 ? 'today' : ''}" aria-label="${label(d.k)}: ${d.n} Karten"><i style="height:${d.n ? Math.max(3, d.n / max * 100) : 0}%"></i></button>`).join('')}</div>
     <div class="chart-x"><span>${label(days[0].k)}</span><span>${label(days[15].k)}</span><span>heute</span></div>
@@ -1080,7 +1365,15 @@ function renderSettings() {
   const s = S.settings;
   const num = (key, label, sub, min, max, stepv) => `<div class="row"><label for="set-${key}">${label}<small>${sub}</small></label>
     <input type="number" id="set-${key}" data-setting="${key}" value="${key === 'retention' ? Math.round(s[key] * 100) : s[key]}" min="${min}" max="${max}" step="${stepv || 1}" inputmode="numeric"></div>`;
-  let html = `<h2>Lernen</h2><div class="panel">
+  let html = `<h2>Motivation</h2><div class="panel">
+    ${num('dailyGoal', 'Tagesziel', 'Karten pro Tag, alle Stapel zusammen', 10, 1000)}
+    <div class="row"><label for="set-name">Dein Name<small>für die Begrüßung</small></label>
+      <input type="text" id="set-name" data-text-setting="name" value="${esc(s.name || '')}" maxlength="24" placeholder="optional" style="width:140px"></div>
+    <label class="row toggle-row"><span style="flex:1">Erfolgs-Töne<small style="display:block;color:var(--faint);font-size:13px">bei Meilensteinen und beim Tagesziel</small></span>
+      <input type="checkbox" data-bool-setting="sounds" ${s.sounds !== false ? 'checked' : ''}></label>
+    ${'setAppBadge' in navigator ? `<label class="row toggle-row"><span style="flex:1">Zahl am App-Symbol<small style="display:block;color:var(--faint);font-size:13px">zeigt, wie viele Karten heute noch fehlen</small></span>
+      <input type="checkbox" data-bool-setting="badge" ${s.badge ? 'checked' : ''}></label>` : ''}</div>
+    <h2>Lernen</h2><div class="panel">
     ${num('newPerDay', 'Neue Karten pro Tag', 'pro Stapel', 0, 999)}
     ${num('blockSize', 'Karten pro „Weiter üben“', 'neue oder vorgezogene Karten', 1, 500)}
     ${num('retention', 'Zielbehaltensrate in %', 'höher = öfter wiederholen (80–97)', 80, 97)}
@@ -1128,7 +1421,7 @@ function changeSetting(el) {
   const key = el.dataset.setting;
   let v = Number(el.value);
   if (!Number.isFinite(v)) return render();
-  const lim = { newPerDay: [0, 999], blockSize: [1, 500], retention: [80, 97], rollover: [0, 23] }[key];
+  const lim = { newPerDay: [0, 999], blockSize: [1, 500], retention: [80, 97], rollover: [0, 23], dailyGoal: [10, 1000] }[key];
   v = Math.round(Math.min(lim[1], Math.max(lim[0], v)));
   S.settings[key] = key === 'retention' ? v / 100 : v;
   if (key === 'retention') makeSched();
@@ -1303,6 +1596,8 @@ const actions = {
   'back': () => { clearTimeout(doneTimer); Speech.stop(); study = null; view = 'decks'; render(); },
   'reveal': () => reveal(),
   'speak': el => { if (study && study.current) Speech.say(study.current[el.dataset.what], el); },
+  'cele-close': () => { $('#celebrate').hidden = true; },
+  'cele-home': () => { $('#celebrate').hidden = true; clearTimeout(doneTimer); Speech.stop(); study = null; view = 'decks'; render(); },
   'speak-test': el => Speech.say("G'day mate, how ya going?", el),
   'rate': el => rate(Number(el.dataset.g)),
   'undo': () => undo(),
@@ -1334,6 +1629,21 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.setting) return changeSetting(el);
+  if (el.dataset.textSetting) { S.settings[el.dataset.textSetting] = el.value.trim().slice(0, 24); saveMeta('settings'); return toast('Gespeichert'); }
+  if (el.dataset.boolSetting) {
+    const k = el.dataset.boolSetting;
+    if (k === 'badge' && el.checked && window.Notification && Notification.permission !== 'granted') {
+      Notification.requestPermission().then(p => {
+        S.settings.badge = p === 'granted'; saveMeta('settings');
+        if (p !== 'granted') { el.checked = false; toast('Ohne Erlaubnis kann die App keine Zahl am Symbol zeigen'); } else { updateBadge(); toast('Gespeichert'); }
+      });
+      return;
+    }
+    S.settings[k] = el.checked; saveMeta('settings');
+    if (k === 'badge') { if (el.checked) updateBadge(); else if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {}); }
+    if (k === 'sounds' && el.checked) chime('milestone');
+    return toast('Gespeichert');
+  }
   if (el.dataset.speech) {
     const k = el.dataset.speech;
     S.settings[k] = k === 'autoSpeak' ? el.checked : k === 'speechRate' ? Number(el.value) : el.value;
@@ -1389,6 +1699,7 @@ async function loadFullRevlog(gen) {
   merged.sort((a, b) => a.ts - b.ts);
   S.revlog = merged;
   revlogLoad.complete = true;
+  backfillGoals();
   if (view === 'stats' || view === 'decks' || (view === 'settings' && !document.activeElement.matches('input, select'))) render();
   else if (view === 'study' && study && !study.current) renderStudy();
 }
@@ -1401,10 +1712,11 @@ async function loadState() {
   revlogLoad.complete = false; revlogLoad.removed = new Set();
   const gen = ++revlogLoad.gen;
   revlogLoad.ready = loadFullRevlog(gen).catch(e => { console.error(e); toast('Lernverlauf konnte nicht geladen werden'); });
-  S.settings = { newPerDay: 20, blockSize: 20, retention: 0.9, rollover: 4, autoSpeak: false, voiceURI: '', speechRate: 0.9 };
-  S.meta = { lastBackup: null, extra: {}, hideInstallHint: false };
+  S.settings = { newPerDay: 20, blockSize: 20, retention: 0.9, rollover: 4, autoSpeak: false, voiceURI: '', speechRate: 0.9,
+    dailyGoal: 100, name: '', sounds: true, badge: false };
+  S.meta = { lastBackup: null, extra: {}, hideInstallHint: false, goalDays: {}, freezeDays: {}, freezes: 0 };
   for (const m of meta) { if (m.key === 'settings') Object.assign(S.settings, m.value); else S.meta[m.key] = m.value; }
-  S.meta.extra = S.meta.extra || {};
+  S.meta.extra = S.meta.extra || {}; S.meta.goalDays = S.meta.goalDays || {}; S.meta.freezeDays = S.meta.freezeDays || {};
   makeSched();
 }
 window.addEventListener('error', e => toast('Fehler: ' + (e.message || 'unbekannt')));
@@ -1420,7 +1732,15 @@ async function init() {
     $('#main').innerHTML = `<div class="empty"><p>Der Speicher konnte nicht geöffnet werden.<br>${esc(e && e.message || e)}</p><p>Im privaten Modus von Safari funktioniert die App nicht.</p></div>`;
     return;
   }
+  processMissedDays();
   render();
+  if (pendingNotice) { const msg = pendingNotice; pendingNotice = null; setTimeout(() => toast(msg), 400); }
+  updateBadge();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') return updateBadge();
+    processMissedDays();
+    if (pendingNotice) { toast(pendingNotice); pendingNotice = null; if (view === 'decks' && !importState) render(); }
+  });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1'))
   {

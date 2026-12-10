@@ -1,6 +1,6 @@
 // Offline-Cache: App sofort aus dem Cache starten, im Hintergrund die neueste Version holen.
 // Bei einem größeren Update die Versionsnummer erhöhen.
-const CACHE = 'karteikarten-v3';
+const CACHE = 'karteikarten-v4';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

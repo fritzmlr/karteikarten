@@ -1,0 +1,264 @@
+// Tests für die Lernlogik. Ausführen mit: node tests/run-tests.mjs
+// Lädt den Abschnitt zwischen "LOGIC-START" und "LOGIC-END" aus index.html.
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const code = html.split('// LOGIC-START')[1].split('// LOGIC-END')[0];
+const L = new Function(code + '\nreturn Logic;')();
+const { State, createScheduler, newCard, DAY, MIN } = L;
+
+let passed = 0, failed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log('  ok   ' + name); }
+  catch (e) { failed++; console.log('  FAIL ' + name + '\n       ' + e.message); }
+}
+const T0 = Date.UTC(2026, 11, 10, 9, 0);
+const fresh = () => newCard('d', { front: 'arvo', back: 'Nachmittag' }, 0, 'c1', T0);
+const days = ms => Math.round(ms / DAY);
+
+// Karte bis in den Zustand "Wiederholen" bringen: Gut, 10 Min später Gut
+function graduate(sch, rating = 3) {
+  let c = sch.review(fresh(), rating, T0).card;
+  if (c.state !== State.Review) c = sch.review(c, 3, c.due).card;
+  return c;
+}
+
+console.log('FSRS');
+const sch = createScheduler();
+
+test('Startwerte: Stabilität = w0..w3, Schwierigkeit fällt von Nochmal bis Leicht', () => {
+  const p = sch.preview(fresh(), T0);
+  for (const g of [1, 2, 3, 4]) assert.equal(p[g].card.s, L.DEFAULT_W[g - 1]);
+  assert.ok(p[1].card.d > p[2].card.d && p[2].card.d > p[3].card.d && p[3].card.d > p[4].card.d);
+  for (const g of [1, 2, 3, 4]) assert.ok(p[g].card.d >= 1 && p[g].card.d <= 10);
+});
+
+test('Neue Karte: Lernschritte 1 Min / 6 Min / 10 Min, Leicht direkt in Tage', () => {
+  const p = sch.preview(fresh(), T0);
+  assert.equal(p[1].ivl, 1 * MIN);
+  assert.equal(p[2].ivl, 5.5 * MIN);
+  assert.equal(p[3].ivl, 10 * MIN);
+  assert.equal(p[3].card.state, State.Learning);
+  assert.equal(p[4].card.state, State.Review);
+  assert.ok(p[4].ivl >= DAY);
+});
+
+test('Abrufwahrscheinlichkeit nach S Tagen ist genau 90 %', () => {
+  for (const s of [1, 3.7, 25, 400]) assert.ok(Math.abs(sch.forgettingCurve(s, s) - 0.9) < 1e-9);
+  assert.equal(sch.forgettingCurve(0, 5), 1);
+});
+
+test('Bei 90 % Zielbehaltensrate ist das Intervall = gerundete Stabilität', () => {
+  for (const s of [2.3, 7.6, 41.2]) assert.equal(sch.nextIntervalDays(s), Math.round(s));
+});
+
+test('Intervalle wachsen, wenn man immer "Gut" drückt', () => {
+  let c = graduate(sch);
+  assert.equal(c.state, State.Review);
+  const ivls = [days(c.due - c.last)];
+  for (let i = 0; i < 6; i++) { c = sch.review(c, 3, c.due).card; ivls.push(days(c.due - c.last)); }
+  console.log('       Intervalle in Tagen:', ivls.join(' → '));
+  for (let i = 1; i < ivls.length; i++) assert.ok(ivls[i] > ivls[i - 1], `nicht gewachsen: ${ivls}`);
+});
+
+test('"Nochmal" bei gelernter Karte: Neu lernen, 10 Min, Stabilität fällt, Fehler +1', () => {
+  let c = graduate(sch);
+  for (let i = 0; i < 4; i++) c = sch.review(c, 3, c.due).card;
+  const before = c;
+  const after = sch.review(c, 1, c.due).card;
+  assert.equal(after.state, State.Relearning);
+  assert.equal(after.due - after.last, 10 * MIN);
+  assert.ok(after.s < before.s, `${after.s} < ${before.s}`);
+  assert.equal(after.lapses, before.lapses + 1);
+  assert.ok(after.d > before.d, 'Schwierigkeit steigt');
+  // Nach dem Neulernen ist das Intervall kürzer als vorher
+  const back = sch.review(after, 3, after.due).card;
+  assert.equal(back.state, State.Review);
+  assert.ok(back.due - back.last < before.due - before.last);
+});
+
+test('Reihenfolge der Knöpfe bei Wiederholung: Schwer < Gut < Leicht', () => {
+  let c = graduate(sch);
+  for (let k = 0; k < 5; k++) {
+    const p = sch.preview(c, c.due);
+    assert.ok(p[1].ivl < p[2].ivl && p[2].ivl < p[3].ivl && p[3].ivl < p[4].ivl,
+      [1, 2, 3, 4].map(g => L.formatInterval(p[g].ivl)).join(' / '));
+    c = p[3].card;
+  }
+});
+
+test('Früheres Wiederholen am gleichen Tag ändert die Stabilität kaum (Kurzzeitformel)', () => {
+  const c = graduate(sch);
+  const same = sch.review(c, 3, c.last + 2 * 3600000).card;
+  assert.ok(same.s >= c.s && same.s < c.s * 1.2);
+});
+
+test('Höhere Zielbehaltensrate → kürzere Intervalle', () => {
+  const strict = createScheduler({ retention: 0.95 });
+  const loose = createScheduler({ retention: 0.85 });
+  assert.ok(strict.nextIntervalDays(30) < sch.nextIntervalDays(30));
+  assert.ok(loose.nextIntervalDays(30) > sch.nextIntervalDays(30));
+});
+
+test('Schwierigkeit bleibt zwischen 1 und 10', () => {
+  let c = graduate(sch, 4);
+  for (let i = 0; i < 15; i++) c = sch.review(c, 4, c.due).card;
+  assert.ok(c.d >= 1);
+  let h = graduate(sch, 1);
+  for (let i = 0; i < 15; i++) h = sch.review(h, 1, h.due + 2 * DAY).card;
+  assert.ok(h.d <= 10);
+});
+
+test('Originalkarte wird nicht verändert (Rückgängig ist sicher)', () => {
+  const c = fresh(); const copy = JSON.stringify(c);
+  sch.review(c, 3, T0);
+  assert.equal(JSON.stringify(c), copy);
+});
+
+test('Intervall-Anzeige', () => {
+  assert.equal(L.formatInterval(1 * MIN), '1 Min');
+  assert.equal(L.formatInterval(10 * MIN), '10 Min');
+  assert.equal(L.formatInterval(1 * DAY), '1 Tag');
+  assert.equal(L.formatInterval(3 * DAY), '3 Tage');
+  assert.equal(L.formatInterval(63 * DAY), '2,1 Mon.');
+  assert.equal(L.formatInterval(500 * DAY), '1,4 J.');
+});
+
+// ---- Abgleich mit py-fsrs 6 (scheduler.py, review_card) – unabhängig übertragen ----
+function pyFsrsReview(card, rating, now) {
+  const w = L.DEFAULT_W, DECAY = -w[20], FACTOR = 0.9 ** (1 / DECAY) - 1;
+  const learning = [1, 10], relearning = [10];
+  const clampD = d => Math.min(10, Math.max(1, d)), clampS = s => Math.max(0.001, s);
+  const initS = r => clampS(w[r - 1]);
+  const initD = (r, clamp) => { const d = w[4] - Math.E ** (w[5] * (r - 1)) + 1; return clamp ? clampD(d) : d; };
+  const nextD = (d, r) => { const delta = -(w[6] * (r - 3)); const a2 = d + (10 - d) * delta / 9; return clampD(w[7] * initD(4, false) + (1 - w[7]) * a2); };
+  const shortS = (s, r) => { let inc = Math.E ** (w[17] * (r - 3 + w[18])) * s ** -w[19]; if (r >= 2) inc = Math.max(inc, 1); return clampS(s * inc); };
+  const forget = (d, s, R) => Math.min(w[11] * d ** -w[12] * ((s + 1) ** w[13] - 1) * Math.E ** ((1 - R) * w[14]), s / Math.E ** (w[17] * w[18]));
+  const recall = (d, s, R, r) => s * (1 + Math.E ** w[8] * (11 - d) * s ** -w[9] * (Math.E ** ((1 - R) * w[10]) - 1) * (r === 2 ? w[15] : 1) * (r === 4 ? w[16] : 1));
+  const nextS = (d, s, R, r) => r === 1 ? forget(d, s, R) : recall(d, s, R, r);
+  const ivlDays = s => Math.min(36500, Math.max(1, Math.round(s / FACTOR * (0.9 ** (1 / DECAY) - 1))));
+  const c = { ...card };
+  if (c.state === 0) { c.state = 1; c.step = 0; }
+  const daysSince = c.last != null ? Math.floor((now - c.last) / DAY) : null;
+  const R = c.last == null || c.s == null ? 0 : (1 + FACTOR * Math.max(0, daysSince) / c.s) ** DECAY;
+  let next;
+  const steps = c.state === 1 ? learning : relearning;
+  if (c.state === 1 || c.state === 3) {
+    if (c.s == null || c.d == null) { c.s = initS(rating); c.d = initD(rating, true); }
+    else if (daysSince != null && daysSince < 1) { c.s = shortS(c.s, rating); c.d = nextD(c.d, rating); }
+    else { c.s = nextS(c.d, c.s, R, rating); c.d = nextD(c.d, rating); }
+    if (steps.length === 0 || (c.step >= steps.length && rating >= 2)) { c.state = 2; c.step = null; next = ivlDays(c.s) * DAY; }
+    else if (rating === 1) { c.step = 0; next = steps[0] * MIN; }
+    else if (rating === 2) next = c.step === 0 && steps.length === 1 ? steps[0] * 1.5 * MIN : c.step === 0 ? (steps[0] + steps[1]) / 2 * MIN : steps[c.step] * MIN;
+    else if (rating === 3) { if (c.step + 1 === steps.length) { c.state = 2; c.step = null; next = ivlDays(c.s) * DAY; } else { c.step += 1; next = steps[c.step] * MIN; } }
+    else { c.state = 2; c.step = null; next = ivlDays(c.s) * DAY; }
+  } else {
+    if (daysSince != null && daysSince < 1) c.s = shortS(c.s, rating);
+    else c.s = nextS(c.d, c.s, R, rating);
+    c.d = nextD(c.d, rating);
+    if (rating === 1) { c.state = 3; c.step = 0; next = relearning[0] * MIN; }
+    else next = ivlDays(c.s) * DAY;
+  }
+  return { card: c, ivl: next };
+}
+
+test('Identisch mit py-fsrs 6 bei 2000 zufälligen Lernverläufen', () => {
+  let seed = 42; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  let checked = 0;
+  for (let run = 0; run < 2000; run++) {
+    let a = fresh(), b = fresh(), now = T0;
+    for (let k = 0; k < 12; k++) {
+      const rating = 1 + Math.floor(rnd() * 4);
+      const x = sch._step(a, rating, now), y = pyFsrsReview(b, rating, now);
+      const close = (u, v) => Math.abs(u - v) <= 1e-9 * Math.max(1, Math.abs(v));
+      assert.ok(close(x.card.s, y.card.s), `S ${x.card.s} != ${y.card.s} (Lauf ${run}, Schritt ${k})`);
+      assert.ok(close(x.card.d, y.card.d), `D ${x.card.d} != ${y.card.d}`);
+      assert.equal(x.card.state, y.card.state); assert.equal(x.ivl, y.ivl);
+      assert.equal(x.card.step ?? null, y.card.step ?? null);
+      checked++;
+      a = { ...x.card, due: now + x.ivl }; b = { ...y.card, last: now, due: now + y.ivl };
+      // nächste Wiederholung: pünktlich, zu früh, zu spät oder am selben Tag
+      const p = rnd();
+      now += p < 0.6 ? x.ivl : p < 0.75 ? x.ivl * 0.5 : p < 0.9 ? x.ivl * 2.5 : 3 * 3600000;
+    }
+  }
+  console.log(`       ${checked} Bewertungen verglichen`);
+});
+
+test('Knopf-Reihenfolge weicht nur ab, wo py-fsrs Schwer ≥ Gut oder Gut ≥ Leicht liefern würde', () => {
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let run = 0; run < 300; run++) {
+    let c = fresh(), now = T0;
+    for (let k = 0; k < 10; k++) {
+      const p = sch.preview(c, now);
+      for (const g of [1, 2, 3, 4]) {
+        const raw = sch._step(c, g, now);
+        if (raw.ivl !== p[g].ivl) {
+          const rawDays = [2, 3, 4].map(x => sch._step(c, x, now)).map(r => r.card.state === State.Review ? Math.round(r.ivl / DAY) : null);
+          const ordered = rawDays.every((v, i) => i === 0 || v == null || rawDays[i - 1] == null || v > rawDays[i - 1]);
+          assert.ok(!ordered, 'geändert, obwohl Reihenfolge schon stimmte');
+        }
+      }
+      const g = 1 + Math.floor(rnd() * 4);
+      c = p[g].card; now = c.due;
+    }
+  }
+});
+
+console.log('\nCSV');
+test('Spaltennamen mit Zusatz erkennen ("Beispielsatz (AU)")', () => {
+  const p = L.prepareImport('Englisch,Deutsch,Beispielsatz (AU),Hinweis/Tipp,Kategorie\nute,Pick-up,Chuck it in the ute,,Farm\n');
+  assert.deepEqual(L.guessMapping(p.header, p.ncols), { front: 0, back: 1, example: 2, hint: 3, category: 4 });
+});
+test('Trennzeichen erkennen: Komma, Semikolon, Tab', () => {
+  assert.equal(L.detectDelimiter('a,b,c\nd,e,f'), ',');
+  assert.equal(L.detectDelimiter('arvo;Nachmittag;See you, mate\nute;Pick-up;x'), ';');
+  assert.equal(L.detectDelimiter('a\tb, c\nd\te, f'), '\t');
+});
+test('Anführungszeichen, Kommas und Zeilenumbrüche im Feld', () => {
+  const rows = L.parseCSV('"no worries","kein Problem, gern","Line 1\nLine 2"\nx,"sag ""hi""",z', ',');
+  assert.deepEqual(rows, [['no worries', 'kein Problem, gern', 'Line 1\nLine 2'], ['x', 'sag "hi"', 'z']]);
+});
+test('Kopfzeile erkennen und Spalten automatisch zuordnen', () => {
+  const p = L.prepareImport('﻿Englisch;Deutsch;Beispiel;Kategorie\narvo;Nachmittag;See you this arvo;Slang\n');
+  assert.equal(p.delimiter, ';'); assert.equal(p.hasHeader, true);
+  const map = L.guessMapping(p.header, p.ncols);
+  assert.deepEqual(map, { front: 0, back: 1, example: 2, hint: -1, category: 3 });
+  const cards = L.rowsToCards(p.rows.slice(1), map);
+  assert.deepEqual(cards[0], { front: 'arvo', back: 'Nachmittag', example: 'See you this arvo', hint: '', category: 'Slang' });
+});
+test('Ohne Kopfzeile: Spalten der Reihe nach', () => {
+  const p = L.prepareImport('arvo,Nachmittag,See you,Tipp,Slang\nute,Pick-up,,,Farm');
+  assert.equal(p.hasHeader, false);
+  assert.deepEqual(L.guessMapping(p.header, p.ncols), { front: 0, back: 1, example: 2, hint: 3, category: 4 });
+});
+test('Anki-Export: #separator / #html Kopf und HTML im Feld', () => {
+  const p = L.prepareImport('#separator:tab\n#html:true\narvo\tNachmittag<br>afternoon\t[sound:a.mp3]See &amp; go\n');
+  assert.equal(p.delimiter, '\t');
+  const cards = L.rowsToCards(p.rows, L.guessMapping(p.header, p.ncols));
+  assert.equal(cards[0].back, 'Nachmittag\nafternoon');
+  assert.equal(cards[0].example, 'See & go');
+});
+test('Zeilen ohne Vorder- oder Rückseite werden übersprungen', () => {
+  const cards = L.rowsToCards([['a', 'b'], ['', 'x'], ['y', '']], { front: 0, back: 1, example: -1, hint: -1, category: -1 });
+  assert.equal(cards.length, 1);
+});
+test('CSV-Export lässt sich wieder einlesen', () => {
+  const rows = [['Vorderseite', 'Rückseite'], ['G\'day; mate', 'Hallo "Kumpel"\nzweite Zeile']];
+  assert.deepEqual(L.parseCSV(L.toCSV(rows, ';'), ';'), rows);
+});
+
+console.log('\nDatum');
+test('Lerntag wechselt um 4 Uhr', () => {
+  const at = (h) => new Date(2026, 11, 10, h, 30).getTime();
+  assert.equal(L.studyDayKey(at(3), 4), '2026-12-09');
+  assert.equal(L.studyDayKey(at(5), 4), '2026-12-10');
+  assert.equal(L.studyDayEnd(at(23), 4), new Date(2026, 11, 11, 4).getTime());
+  assert.equal(L.studyDayStart(at(23), 4), new Date(2026, 11, 10, 4).getTime());
+  assert.equal(L.studyDayStart(at(2), 4), new Date(2026, 11, 9, 4).getTime());
+  assert.equal(L.dayKeyBefore(at(12), 4, 10), '2026-11-30');
+});
+
+console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
+process.exit(failed ? 1 : 0);

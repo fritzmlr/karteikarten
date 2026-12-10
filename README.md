@@ -1,0 +1,38 @@
+# Karteikarten
+
+Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wiederholungen mit FSRS-6. Alle Lerndaten bleiben auf dem Gerät, im Repository liegt nur der App-Code.
+
+**App:** https://fritzmlr.github.io/karteikarten/
+
+## Auf dem iPhone einrichten
+1. Den Link oben in **Safari** öffnen.
+2. Unten auf „Teilen“ und dann „Zum Home-Bildschirm“ tippen.
+3. Ab jetzt nur über das neue Symbol öffnen. Safari und die Home-Bildschirm-App haben getrennte Speicher.
+4. In der App unten auf „CSV importieren“ tippen und die Vokabel-Datei wählen.
+5. Ab und zu unter Einstellungen → „Alles exportieren“ ein Backup in iCloud Drive sichern. Die App erinnert daran.
+
+## Bedienung
+- Karte antippen oder „Aufdecken“ wählen, dann bewerten: Nochmal / Schwer / Gut / Leicht. Auf jedem Knopf steht, wann die Karte wiederkommt.
+- Wischen nach dem Aufdecken: nach rechts = Gut, nach links = Nochmal.
+- Der Rückgängig-Knopf sitzt unten links neben „Aufdecken“.
+- Ist alles Fällige erledigt, holt „Weiter üben“ 20 neue Karten oder zieht die nächsten Wiederholungen vor. Das geht beliebig oft.
+
+## Dateien
+- `index.html`: die ganze App (Oberfläche, Logik, Speicher)
+- `sw.js`: Service Worker für den Offline-Betrieb
+- `manifest.webmanifest`, `icon.svg`, `icon-*.png`: App-Name und Symbol
+- `tests/run-tests.mjs`: Tests der Lernlogik (`node tests/run-tests.mjs`)
+
+## Updates
+Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei größeren Änderungen in `sw.js` die Versionsnummer (`karteikarten-v2`) erhöhen.
+
+## So plant FSRS (Kurzfassung)
+- **Abrufwahrscheinlichkeit:** R(t, S) = (1 + F · t / S)^(−w20), mit F = 0,9^(−1/w20) − 1. Nach S Tagen ist R genau 90 %.
+- **Nächstes Intervall:** I = S / F · (r^(−1/w20) − 1), mit r = Zielbehaltensrate. Bei 90 % gilt I = S.
+- **Start:** S₀ = w[Bewertung−1], D₀ = w4 − e^(w5·(G−1)) + 1.
+- **Schwierigkeit:** D' = D − w6·(G−3)·(10−D)/9, danach Rückkehr zum Mittel mit w7. Begrenzt auf 1 bis 10.
+- **Richtig erinnert:** S' = S · (1 + e^w8 · (11−D) · S^(−w9) · (e^(w10·(1−R)) − 1) · Schwer-Faktor w15 · Leicht-Bonus w16).
+- **Vergessen:** S' = min(w11 · D^(−w12) · ((S+1)^w13 − 1) · e^(w14·(1−R)), S / e^(w17·w18)).
+- **Gleicher Tag:** S' = S · e^(w17·(G−3+w18)) · S^(−w19), bei Schwer, Gut und Leicht mindestens S.
+- **Lernschritte:** neue Karten 1 Min und 10 Min, vergessene Karten 10 Min.
+- **Geprüft:** Die Tests vergleichen 24.000 zufällige Bewertungen mit einer Zeile für Zeile übertragenen Fassung von py-fsrs 6. Alle Ergebnisse sind identisch. Zwei bewusste Unterschiede: Die Knöpfe sind immer Schwer < Gut < Leicht (wie in Anki), und es gibt keine zufällige Streuung der Termine (Fuzzing).

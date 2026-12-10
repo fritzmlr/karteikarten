@@ -138,6 +138,14 @@ h2 { font-size: 13px; margin: 26px 4px 8px; color: var(--muted); font-weight: 60
 .swipe-label.r { left: 18px; color: var(--good); border: 2px solid var(--good); transform: rotate(-8deg); }
 .card.fly { transition: transform .2s ease-in, opacity .2s ease-in; }
 .card.snap { transition: transform .2s var(--ease); }
+.front-row { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.speak { width: 44px; height: 44px; border-radius: 50%; background: var(--surface3); color: var(--accent); display: inline-grid; place-items: center; flex: none; vertical-align: middle; }
+.speak svg { width: 22px; height: 22px; }
+.speak.playing { background: var(--accent); color: var(--accent-ink); animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.08); } }
+.example-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; }
+.example-row .example { margin-top: 0; }
+.toggle-row input { width: 26px; height: 26px; accent-color: var(--accent); }
 .swipe-hint { text-align: center; font-size: 13px; color: var(--faint); margin-top: 10px; }
 
 .study-bar { display: flex; gap: 10px; }
@@ -536,6 +544,7 @@ const ICON = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+  speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
 };
 
@@ -618,7 +627,7 @@ const save = p => p.catch(err => { console.error(err); toast('Speichern fehlgesc
 // ---------- Zustand ----------
 const S = {
   decks: [], cards: [], revlog: [],
-  settings: { newPerDay: 20, blockSize: 20, retention: 0.9, rollover: 4 },
+  settings: { newPerDay: 20, blockSize: 20, retention: 0.9, rollover: 4, autoSpeak: false, voiceURI: '', speechRate: 0.9 },
   meta: { lastBackup: null, extra: {}, hideInstallHint: false }
 };
 let sched;
@@ -700,6 +709,44 @@ const isStandalone = () => window.navigator.standalone === true || matchMedia('(
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const fmtDate = ts => new Date(ts).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric' });
 const isoDate = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+// ---------- Aussprache (eingebaute Sprachausgabe des Geräts, funktioniert offline) ----------
+const Speech = {
+  ok: 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined',
+  voices() {
+    if (!this.ok) return [];
+    return speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang) || v.lang.toLowerCase() === 'en');
+  },
+  // Gewählte Stimme, sonst australisch → britisch → amerikanisch → irgendeine englische
+  voice() {
+    const vs = this.voices();
+    if (S.settings.voiceURI) { const v = vs.find(x => x.voiceURI === S.settings.voiceURI); if (v) return v; }
+    for (const pre of ['en-au', 'en-gb', 'en-us']) {
+      const m = vs.filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(pre));
+      if (m.length) return m.find(v => v.localService) || m[0];
+    }
+    return vs[0] || null;
+  },
+  clean(t) { return String(t || '').replace(/[()\[\]„“"]/g, '').replace(/\s*\n+\s*/g, '. ').trim(); },
+  say(text, btn) {
+    if (!this.ok) return toast('Vorlesen wird auf diesem Gerät nicht unterstützt');
+    const t = this.clean(text);
+    if (!t) return;
+    speechSynthesis.cancel();
+    document.querySelectorAll('.speak.playing').forEach(b => b.classList.remove('playing'));
+    const u = new SpeechSynthesisUtterance(t);
+    const v = this.voice();
+    if (v) u.voice = v;
+    u.lang = v ? v.lang : 'en-AU';
+    u.rate = S.settings.speechRate || 0.9;
+    if (btn) { btn.classList.add('playing'); u.onend = u.onerror = () => btn.classList.remove('playing'); }
+    speechSynthesis.speak(u);
+  },
+  stop() { if (this.ok) speechSynthesis.cancel(); }
+};
+// Stimmen laden auf iOS verzögert
+if (Speech.ok) speechSynthesis.onvoiceschanged = () => { if (view === 'settings' && !document.activeElement.matches('input, select')) render(); };
+const speakBtn = (what, label) => Speech.ok ? `<button class="speak" data-action="speak" data-what="${what}" aria-label="${label}">${ICON.speaker}</button>` : '';
 
 // ---------- Darstellung ----------
 let lastView = null;
@@ -803,6 +850,8 @@ function showNext() {
   study.shownAt = Date.now();
   $('#main').scrollTop = 0;
   renderStudy(true);
+  if (study.current && S.settings.autoSpeak) Speech.say(study.current.front, $('.front-row .speak'));
+  else Speech.stop();
 }
 function studyHeader(deck, cnt) {
   const left = cnt ? cnt.new + cnt.learn + cnt.due + (study.currentAhead ? study.ahead : 0) : 0;
@@ -826,11 +875,11 @@ function renderStudy(isNew) {
   html += `<div class="card ${isNew ? 'enter' : ''}" data-action="reveal" id="card">
     <div class="swipe-label l">Nochmal</div><div class="swipe-label r">Gut</div>`;
   if (c.category) html += `<div class="cat">${esc(c.category)}</div>`;
-  html += `<div class="front ${long}">${nl2br(c.front)}</div>`;
+  html += `<div class="front-row"><div class="front ${long}">${nl2br(c.front)}</div>${speakBtn('front', 'Aussprache anhören')}</div>`;
   if (!study.revealed) html += `<div class="tap">Tippen zum Aufdecken</div>`;
   else {
     html += `<div class="answer"><div class="sep"></div><div class="back">${nl2br(c.back)}</div>`;
-    if (c.example) html += `<div class="example">${nl2br(c.example)}</div>`;
+    if (c.example) html += `<div class="example-row"><div class="example">${nl2br(c.example)}</div>${speakBtn('example', 'Beispielsatz anhören')}</div>`;
     if (c.hint) html += `<div class="hint"><b>Hinweis:</b> ${nl2br(c.hint)}</div>`;
     html += `</div>`;
   }
@@ -1036,6 +1085,22 @@ function renderSettings() {
     ${num('blockSize', 'Karten pro „Weiter üben“', 'neue oder vorgezogene Karten', 1, 500)}
     ${num('retention', 'Zielbehaltensrate in %', 'höher = öfter wiederholen (80–97)', 80, 97)}
     ${num('rollover', 'Neuer Tag beginnt um', 'Uhr (0–23)', 0, 23)}</div>`;
+  if (Speech.ok) {
+    const vs = Speech.voices(), cur = Speech.voice();
+    const accent = l => ({ 'en-au': 'Australisch', 'en-gb': 'Britisch', 'en-us': 'Amerikanisch', 'en-ie': 'Irisch', 'en-in': 'Indisch', 'en-za': 'Südafrikanisch', 'en-nz': 'Neuseeländisch' })[l.replace('_', '-').toLowerCase()] || l;
+    const sorted = [...vs].sort((a, b) => (a.lang.toLowerCase().startsWith('en-au') ? 0 : 1) - (b.lang.toLowerCase().startsWith('en-au') ? 0 : 1) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+    html += `<h2>Aussprache</h2><div class="panel">
+      <div class="row"><label for="set-voice">Stimme<small>${cur ? 'jetzt: ' + esc(cur.name) + ' (' + accent(cur.lang) + ')' : 'Stimmen werden geladen …'}</small></label>
+        <select id="set-voice" data-speech="voiceURI" style="max-width:52%"><option value="">Automatisch (australisch)</option>${sorted.map(v =>
+          `<option value="${esc(v.voiceURI)}" ${S.settings.voiceURI === v.voiceURI ? 'selected' : ''}>${esc(v.name)} · ${accent(v.lang)}</option>`).join('')}</select></div>
+      <div class="row"><label for="set-rate">Sprechtempo</label>
+        <select id="set-rate" data-speech="speechRate">${[[0.7, 'langsam'], [0.9, 'normal'], [1.05, 'schnell']].map(([v, n]) =>
+          `<option value="${v}" ${Math.abs((S.settings.speechRate || 0.9) - v) < 0.01 ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <label class="row toggle-row"><span style="flex:1">Wort automatisch vorlesen<small style="display:block;color:var(--faint);font-size:13px">sobald eine neue Karte erscheint</small></span>
+        <input type="checkbox" data-speech="autoSpeak" ${S.settings.autoSpeak ? 'checked' : ''}></label>
+      <div class="row"><span style="flex:1">Stimme testen</span>${speakBtn('test', 'Stimme testen').replace('data-action="speak"', 'data-action="speak-test"')}</div></div>
+      <div class="note">Mehr Stimmen: iPhone-Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Englisch. Kein Ton? Lautstärke und Stummschalter prüfen.</div>`;
+  }
   const last = S.meta.lastBackup;
   html += `<h2>Backup</h2><div class="panel" style="padding-top:4px">
     <button class="btn primary" data-action="backup-export">Alles exportieren (JSON)</button>
@@ -1235,8 +1300,10 @@ async function deleteDeck(id) {
 const actions = {
   'tab': el => { view = el.dataset.tab; render(); },
   'open-deck': el => openDeck(el.dataset.id),
-  'back': () => { clearTimeout(doneTimer); study = null; view = 'decks'; render(); },
+  'back': () => { clearTimeout(doneTimer); Speech.stop(); study = null; view = 'decks'; render(); },
   'reveal': () => reveal(),
+  'speak': el => { if (study && study.current) Speech.say(study.current[el.dataset.what], el); },
+  'speak-test': el => Speech.say("G'day mate, how ya going?", el),
   'rate': el => rate(Number(el.dataset.g)),
   'undo': () => undo(),
   'continue': () => continuePractice(),
@@ -1267,6 +1334,15 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.setting) return changeSetting(el);
+  if (el.dataset.speech) {
+    const k = el.dataset.speech;
+    S.settings[k] = k === 'autoSpeak' ? el.checked : k === 'speechRate' ? Number(el.value) : el.value;
+    saveMeta('settings');
+    if (k === 'voiceURI') render();
+    toast('Gespeichert');
+    if (k !== 'autoSpeak') Speech.say("G'day mate, how ya going?");
+    return;
+  }
   if (el.dataset.action === 'stats-deck') { statsDeck = el.value; return renderStats(); }
   if (el.id === 'file-csv') return onCsvFile(el.files[0]);
   if (el.id === 'file-backup') return onBackupFile(el.files[0]);
@@ -1280,6 +1356,7 @@ document.addEventListener('keydown', e => {
   if (view !== 'study' || !study || e.target.matches('input, select, textarea')) return;
   if ((e.key === ' ' || e.key === 'Enter') && !study.revealed) { e.preventDefault(); reveal(); }
   else if (study.revealed && ['1', '2', '3', '4'].includes(e.key)) rate(Number(e.key));
+  else if (e.key === 's' && study.current) Speech.say(study.current.front, $('.front-row .speak'));
   else if (study.revealed && e.key === 'ArrowRight') rate(3);
   else if (study.revealed && e.key === 'ArrowLeft') rate(1);
   else if (e.key === 'z' || e.key === 'Backspace') undo();
@@ -1324,7 +1401,7 @@ async function loadState() {
   revlogLoad.complete = false; revlogLoad.removed = new Set();
   const gen = ++revlogLoad.gen;
   revlogLoad.ready = loadFullRevlog(gen).catch(e => { console.error(e); toast('Lernverlauf konnte nicht geladen werden'); });
-  S.settings = { newPerDay: 20, blockSize: 20, retention: 0.9, rollover: 4 };
+  S.settings = { newPerDay: 20, blockSize: 20, retention: 0.9, rollover: 4, autoSpeak: false, voiceURI: '', speechRate: 0.9 };
   S.meta = { lastBackup: null, extra: {}, hideInstallHint: false };
   for (const m of meta) { if (m.key === 'settings') Object.assign(S.settings, m.value); else S.meta[m.key] = m.value; }
   S.meta.extra = S.meta.extra || {};
@@ -1346,7 +1423,21 @@ async function init() {
   render();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1'))
-    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service Worker:', err));
+  {
+    // Neue Version installiert: neu laden, aber nie mitten in einer Karte (die Lerndaten bleiben in der Datenbank)
+    const hadController = !!navigator.serviceWorker.controller;
+    let pendingReload = false;
+    const safeReload = () => {
+      if (view === 'study' && study && study.current) { pendingReload = true; return; }
+      location.reload();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) safeReload(); });
+    document.addEventListener('click', e => { if (pendingReload && e.target.closest('[data-action=back]')) setTimeout(() => location.reload(), 50); });
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      // Beim Zurückkehren in die App kurz nach einer neuen Version schauen
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(err => console.warn('Service Worker:', err));
+  }
 }
 init();
 })();

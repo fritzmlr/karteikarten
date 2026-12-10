@@ -15,6 +15,7 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 - Karte antippen oder „Aufdecken“ wählen, dann bewerten: Nochmal / Schwer / Gut / Leicht. Auf jedem Knopf steht, wann die Karte wiederkommt.
 - Wischen nach dem Aufdecken: nach rechts = Gut, nach links = Nochmal.
 - Der Rückgängig-Knopf sitzt unten links neben „Aufdecken“.
+- Lautsprecher-Knopf neben dem Wort und neben dem Beispielsatz: liest die Aussprache vor. Es nutzt die eingebaute Sprachausgabe des iPhones, offline und kostenlos, standardmäßig mit australischer Stimme. Unter Einstellungen → Aussprache lassen sich Stimme und Tempo wählen und das automatische Vorlesen einschalten.
 - Ist alles Fällige erledigt, holt „Weiter üben“ 20 neue Karten oder zieht die nächsten Wiederholungen vor. Das geht beliebig oft.
 
 ## Dateien
@@ -24,7 +25,7 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 - `tests/run-tests.mjs`: Tests der Lernlogik (`node tests/run-tests.mjs`)
 
 ## Updates
-Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei größeren Änderungen in `sw.js` die Versionsnummer (`karteikarten-v2`) erhöhen.
+Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v3`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
 
 ## So plant FSRS (Kurzfassung)
 - **Abrufwahrscheinlichkeit:** R(t, S) = (1 + F · t / S)^(−w20), mit F = 0,9^(−1/w20) − 1. Nach S Tagen ist R genau 90 %.

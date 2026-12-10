@@ -1,10 +1,11 @@
 // Offline-Cache: App sofort aus dem Cache starten, im Hintergrund die neueste Version holen.
 // Bei einem größeren Update die Versionsnummer erhöhen.
-const CACHE = 'karteikarten-v2';
+const CACHE = 'karteikarten-v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' umgeht den Browser-Cache, damit ein Update wirklich die neuen Dateien holt
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

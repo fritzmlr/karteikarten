@@ -282,6 +282,45 @@ console.log('\nTagesziel');
   });
 }
 
+console.log('\nHochrechnung');
+{
+  const roll = 4, now = new Date(2026, 11, 20, 15, 0).getTime();
+  const log = (daysAgo, n, prev = 0) => Array.from({ length: n }, (_, i) => ({ ts: now - daysAgo * DAY - i * 1000, prevState: prev }));
+  test('Tempo: Schnitt der letzten abgeschlossenen Tage', () => {
+    const r = L.newCardRate([...log(3, 30), ...log(2, 40), ...log(1, 20), ...log(1, 50, 2)], now, roll);
+    assert.equal(r.days, 3); assert.equal(Math.round(r.rate), 30);
+  });
+  test('Tempo: ein angefangener Tag drückt den Schnitt nicht, ein starker hebt ihn', () => {
+    const base = [...log(2, 20), ...log(1, 20)];
+    assert.equal(L.newCardRate([...base, ...log(0, 5)], now, roll).rate, 20);
+    assert.equal(L.newCardRate([...base, ...log(0, 50)], now, roll).rate, 30);
+  });
+  test('Tempo: erster Lerntag zählt heute, ohne Verlauf 0', () => {
+    assert.equal(L.newCardRate(log(0, 25), now, roll).rate, 25);
+    assert.equal(L.newCardRate([], now, roll).rate, 0);
+  });
+  test('Tage bis alle Karten gesehen', () => {
+    assert.equal(L.daysToSeeAll(100, 20), 5);
+    assert.equal(L.daysToSeeAll(101, 20), 6);
+    assert.equal(L.daysToSeeAll(0, 0), 0);
+    assert.equal(L.daysToSeeAll(50, 0), null);
+  });
+  test('Gefestigt: neue Karte mit immer "Gut" sitzt nach knapp 2 Wochen', () => {
+    const t = L.simulateMature([fresh()], sch, T0, 1, { tomorrow: T0 });
+    const d = (t[0] - T0) / DAY;
+    console.log('       neue Karte gefestigt nach', d.toFixed(1), 'Tagen');
+    assert.ok(d > 5 && d < 30, d);
+  });
+  test('Gefestigt: spätere neue Karten werden später fertig, schon gefestigte sofort', () => {
+    const cards = Array.from({ length: 40 }, (_, i) => ({ ...fresh(), id: 'n' + i, order: i }));
+    const mature = { ...fresh(), id: 'm', state: State.Review, s: 50, d: 5, last: T0 - DAY, due: T0 + 40 * DAY };
+    const t = L.simulateMature([mature, ...cards], sch, T0, 10, { tomorrow: T0 + DAY });
+    assert.equal(t[0], T0);
+    assert.ok(t[40] - t[1] >= 3 * DAY, 'letzte neue Karte sollte ~3 Tage später fertig sein');
+    assert.ok(L.simulateMature(cards, sch, T0, 0).every(x => x === Infinity));
+  });
+}
+
 console.log('\nDatum');
 test('Lerntag wechselt um 4 Uhr', () => {
   const at = (h) => new Date(2026, 11, 10, h, 30).getTime();

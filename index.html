@@ -138,6 +138,28 @@ h2 { font-size: 13px; margin: 26px 4px 8px; color: var(--muted); font-weight: 60
 .swipe-label.r { left: 18px; color: var(--good); border: 2px solid var(--good); transform: rotate(-8deg); }
 .card.fly { transition: transform .2s ease-in, opacity .2s ease-in; }
 .card.snap { transition: transform .2s var(--ease); }
+/* Hochrechnung */
+.proj-big { font: 750 22px/1.25 var(--round); }
+.proj-big b { color: var(--accent); }
+.proj-date { color: var(--muted); font-size: 14px; margin: 3px 0 12px; }
+.proj-chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.proj-chart text { font: 600 10px var(--round); fill: var(--faint); }
+.proj-chart .lab { fill: var(--muted); }
+.proj-chart .lab-acc { fill: var(--accent); font-weight: 750; }
+.proj-chart .lab-green { fill: var(--due); font-weight: 750; }
+.proj-chart .grid { stroke: var(--line); stroke-width: 1; }
+.proj-chart .goal { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 4; }
+.proj-chart .seen { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+.proj-chart .mature { fill: none; stroke: var(--due); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+.proj-chart .dash { stroke-dasharray: 5 5; opacity: .9; }
+.proj-chart .tri { fill: rgba(79, 195, 176, .16); stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 2 3; }
+.proj-chart .today { stroke: var(--surface3); stroke-width: 1.5; }
+.proj-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.proj-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.finish-line { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: var(--surface); border: 1px solid rgba(255, 255, 255, .04);
+  border-radius: 18px; padding: 12px 14px; min-height: 48px; margin-bottom: 12px; font-size: 15px; color: var(--muted); }
+.finish-line b { color: var(--text); }
+.finish-line .grow { flex: 1; }
 /* Tagesziel */
 .goal-card { display: flex; align-items: center; gap: 16px; background: linear-gradient(135deg, #172129 0%, #141821 100%);
   border: 1px solid rgba(255, 255, 255, .06); border-radius: 26px; padding: 16px 16px 16px 14px; margin: 2px 0 10px; }
@@ -482,6 +504,59 @@ var Logic = (function () {
     return best;
   }
 
+  // ---------- Hochrechnung: wann ist der Stapel durch? ----------
+  // Neue Karten pro Tag: Schnitt der abgeschlossenen Tage im Fenster (erst ab dem ersten Lerntag).
+  // Heute zählt nur mit, wenn es den Schnitt hebt (ein angefangener Tag soll das Tempo nicht drücken).
+  function newCardRate(revlog, now, rollover, windowDays) {
+    windowDays = windowDays || 7;
+    const per = new Map(); let firstTs = null;
+    for (const r of revlog) {
+      if (firstTs == null || r.ts < firstTs) firstTs = r.ts;
+      if (r.prevState === State.New) { const k = studyDayKey(r.ts, rollover); per.set(k, (per.get(k) || 0) + 1); }
+    }
+    if (firstTs == null) return { rate: 0, days: 0 };
+    const firstKey = studyDayKey(firstTs, rollover), today = per.get(dayKeyBefore(now, rollover, 0)) || 0;
+    let sum = 0, n = 0;
+    for (let i = 1; i <= windowDays; i++) {
+      const k = dayKeyBefore(now, rollover, i);
+      if (k < firstKey) break;
+      sum += per.get(k) || 0; n++;
+    }
+    if (!n) return { rate: today, days: 1 };
+    const avg = sum / n;
+    return today > avg ? { rate: (sum + today) / (n + 1), days: n + 1 } : { rate: avg, days: n };
+  }
+  // Wie viele Tage (ab morgen) bis alle neuen Karten einmal dran waren
+  function daysToSeeAll(newLeft, rate) {
+    if (newLeft <= 0) return 0;
+    if (!(rate > 0)) return null;
+    return Math.ceil(newLeft / rate);
+  }
+  // Wann wird jede Karte "gefestigt" (Stabilität >= matureS), wenn man immer "Gut" drückt?
+  // Neue Karten kommen ab morgen mit `rate` pro Tag dazu. Ergebnis: Zeitpunkte (ms), Infinity = nicht absehbar.
+  function simulateMature(cards, sched, now, rate, opts) {
+    opts = opts || {};
+    const matureS = opts.matureS || 21, maxDays = opts.maxDays || 730;
+    const startTomorrow = opts.tomorrow || (now + DAY);
+    const news = cards.filter(c => c.state === State.New).sort((a, b) => a.order - b.order);
+    const out = [];
+    const run = (card, t) => {
+      let c = card;
+      if (c.state === State.Review && c.s >= matureS) return t;
+      for (let k = 0; k < 30; k++) {
+        const r = sched.review(c, Rating.Good, Math.max(t, c.due || t));
+        c = r.card; t = c.last;
+        if (c.state === State.Review && c.s >= matureS) return t;
+        if (t - now > maxDays * DAY) break;
+      }
+      return Infinity;
+    };
+    for (const c of cards) if (c.state !== State.New) out.push(run(c, now));
+    if (rate > 0) news.forEach((c, i) => out.push(run(c, startTomorrow + Math.floor(i / rate) * DAY)));
+    else news.forEach(() => out.push(Infinity));
+    return out;
+  }
+
   // ---------- CSV ----------
   function countOutside(line, ch) {
     let n = 0, q = false;
@@ -596,7 +671,7 @@ var Logic = (function () {
   }
 
   return { State, Rating, DEFAULT_W, createScheduler, newCard, formatInterval, studyDayKey, studyDayStart, studyDayEnd,
-    dayKeyBefore, streakFrom, goalStreak, applyFreezes, longestStreak, detectDelimiter, parseCSV, prepareImport, guessMapping, cleanField, rowsToCards, toCSV,
+    dayKeyBefore, newCardRate, daysToSeeAll, simulateMature, streakFrom, goalStreak, applyFreezes, longestStreak, detectDelimiter, parseCSV, prepareImport, guessMapping, cleanField, rowsToCards, toCSV,
     FIELDS, FIELD_LABELS, MIN, DAY };
 })();
 // LOGIC-END
@@ -997,6 +1072,101 @@ function updateBadge() {
   (left ? navigator.setAppBadge(left) : navigator.clearAppBadge()).catch(() => {});
 }
 
+// ---------- Hochrechnung: wann ist der Stapel durch? ----------
+const fmtDay = ts => new Date(ts).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+const dayIndex = ts => Math.round((L.studyDayStart(ts, S.settings.rollover) - L.studyDayStart(Date.now(), S.settings.rollover)) / DAY);
+const dayStartIn = i => { const d = new Date(L.studyDayStart(Date.now(), S.settings.rollover)); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + i, S.settings.rollover).getTime(); };
+function projection(inSel, withMature) {
+  const now = Date.now(), roll = S.settings.rollover;
+  const cards = S.cards.filter(inSel), logs = S.revlog.filter(inSel);
+  const total = cards.length, newLeft = cards.filter(c => c.state === State.New).length;
+  const { rate, days } = L.newCardRate(logs, now, roll);
+  const dSeen = L.daysToSeeAll(newLeft, rate);
+  const out = { now, cards, logs, total, newLeft, rate, days, dSeen };
+  if (withMature) {
+    out.mt = L.simulateMature(cards, sched, now, rate, { tomorrow: dayStartIn(1) + 6 * 3600000 });
+    out.allMature = out.mt.every(Number.isFinite) && out.mt.length ? Math.max(...out.mt) : null;
+    out.dMature = out.allMature == null ? null : Math.max(0, dayIndex(out.allMature));
+  }
+  return out;
+}
+function projectionChart(P) {
+  const W = 340, H = 196, L0 = 30, R0 = 14, T0 = 14, B0 = 24, w = W - L0 - R0, h = H - T0 - B0;
+  const roll = S.settings.rollover, total = Math.max(1, P.total);
+  // Vergangenheit: erster Lerntag (höchstens 21 Tage zurück) bis heute
+  const firstTs = P.logs.length ? P.logs[0].ts : P.now;
+  const past = Math.min(21, Math.max(0, -dayIndex(firstTs)));
+  const future = Math.min(120, Math.max(7, P.dSeen || 0, P.dMature || 0));
+  const X = i => L0 + (i + past) / (past + future) * w, Y = v => T0 + (1 - v / total) * h;
+  // Verlauf nachspielen: gesehen (erste Bewertung) und gefestigt (Stabilität >= 21)
+  const firstSeen = new Map(), st = new Map(), seenAt = [], matAt = [];
+  let li = 0, matureNow = 0;
+  for (let i = -past; i <= 0; i++) {
+    const end = dayStartIn(i + 1);
+    while (li < P.logs.length && P.logs[li].ts < end) {
+      const r = P.logs[li++];
+      if (!firstSeen.has(r.cardId)) firstSeen.set(r.cardId, r.ts);
+      const was = st.get(r.cardId), is = r.state === State.Review && r.s >= 21;
+      if (was && !is) matureNow--; else if (!was && is) matureNow++;
+      st.set(r.cardId, is);
+    }
+    seenAt.push([i, Math.min(total, firstSeen.size)]); matAt.push([i, Math.max(0, matureNow)]);
+  }
+  const seenToday = P.total - P.newLeft, matToday = P.cards.filter(c => c.state === State.Review && c.s >= 21).length;
+  seenAt[seenAt.length - 1][1] = seenToday; matAt[matAt.length - 1][1] = matToday;
+  const futSeen = [[0, seenToday]], futMat = [[0, matToday]];
+  for (let i = 1; i <= future; i++) {
+    futSeen.push([i, Math.min(P.total, seenToday + P.rate * i)]);
+    if (P.mt) { const end = dayStartIn(i + 1); futMat.push([i, P.mt.filter(t => t < end).length]); }
+  }
+  const path = pts => pts.map((p, k) => (k ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hochrechnung: gelernte Karten über die Zeit">`;
+  svg += `<line class="grid" x1="${L0}" x2="${W - R0}" y1="${Y(0)}" y2="${Y(0)}"/><line class="goal" x1="${L0}" x2="${W - R0}" y1="${Y(total)}" y2="${Y(total)}"/>`;
+  svg += `<text x="${L0 - 6}" y="${Y(total) + 3}" text-anchor="end">${P.total}</text><text x="${L0 - 6}" y="${Y(0) + 3}" text-anchor="end">0</text>`;
+  svg += `<line class="today" x1="${X(0)}" x2="${X(0)}" y1="${T0 - 4}" y2="${Y(0)}"/>`;
+  // Steigungsdreieck an der Prognose-Linie
+  if (P.rate > 0 && P.newLeft > 0) {
+    const k = Math.max(1, Math.min(P.dSeen, Math.round(future / 4)));
+    const x1 = X(0), x2 = X(k), y1 = Y(seenToday), y2 = Y(Math.min(P.total, seenToday + P.rate * k));
+    svg += `<path class="tri" d="M${x1} ${y1} L${x2} ${y1} L${x2} ${y2} Z"/>`;
+    svg += `<text class="lab" x="${(x1 + x2) / 2}" y="${y1 + 12}" text-anchor="middle">${k} ${k === 1 ? 'Tag' : 'Tage'}</text>`;
+    svg += `<text class="lab-acc" x="${x2 + 4}" y="${(y1 + y2) / 2 + 3}">+${Math.round(P.rate * k)}</text>`;
+  }
+  if (P.mt) {
+    svg += `<path class="mature" d="${path(matAt)}"/><path class="mature dash" d="${path(futMat)}"/>`;
+  }
+  svg += `<path class="seen" d="${path(seenAt)}"/><path class="seen dash" d="${path(futSeen)}"/>`;
+  if (P.dSeen && P.dSeen <= future) svg += `<circle cx="${X(P.dSeen)}" cy="${Y(total)}" r="4.5" fill="var(--accent)"/><text class="lab-acc" x="${X(P.dSeen)}" y="${Y(total) - 7}" text-anchor="middle">🏁</text>`;
+  if (P.dMature != null && P.dMature <= future) svg += `<circle cx="${X(P.dMature)}" cy="${Y(total)}" r="4.5" fill="var(--due)"/><text class="lab-green" x="${X(P.dMature)}" y="${Y(total) - 7}" text-anchor="middle">🌱</text>`;
+  const xl = (i, t, anchor) => `<text x="${X(i)}" y="${H - 6}" text-anchor="${anchor}">${t}</text>`;
+  svg += (past ? xl(-past, fmtDay(dayStartIn(-past)).replace(/^\w+\.?,? ?/, ''), 'start') : '') + xl(0, 'heute', past ? 'middle' : 'start') + xl(future, fmtDay(dayStartIn(future)).replace(/^\w+\.?,? ?/, ''), 'end');
+  return svg + '</svg>';
+}
+function projectionHTML(inSel) {
+  const P = projection(inSel, true);
+  if (!P.total) return '';
+  let html = `<h2>Hochrechnung</h2><div class="panel">`;
+  if (!P.logs.length) return html + `<div class="note" style="margin:0">Lerne ein, zwei Tage – dann rechne ich hoch, wann du mit dem Stapel durch bist.</div></div>`;
+  if (P.newLeft === 0) html += `<div class="proj-big">🏁 <b>Alle ${P.total} Karten gesehen!</b></div><div class="proj-date">Jetzt geht es nur noch ums Festigen.</div>`;
+  else if (!P.dSeen) html += `<div class="proj-big">🏁 Noch ${P.newLeft} neue Karten</div><div class="proj-date">Lerne heute ein paar neue, dann kann ich hochrechnen.</div>`;
+  else {
+    const when = dayStartIn(P.dSeen) + 12 * 3600000;
+    html += `<div class="proj-big">🏁 In <b>${plural(P.dSeen, 'Tag', 'Tagen')}</b> hast du alle ${P.total} Karten gesehen</div>
+      <div class="proj-date">voraussichtlich am ${fmtDay(when)} – ${P.dSeen <= 3 ? 'Endspurt!' : 'halte durch, dann hast du es!'}</div>`;
+  }
+  html += `<div class="proj-chart">${projectionChart(P)}</div>
+    <div class="proj-legend"><span><i style="background:var(--accent)"></i>gesehen</span><span><i style="background:var(--due)"></i>gefestigt</span><span>– – Prognose</span></div>`;
+  html += `<div class="kv" style="margin-top:6px"><span class="k">Dein Tempo</span><span class="v">Ø ${Math.round(P.rate)} neue Karten/Tag</span></div>`;
+  html += `<div class="kv"><span class="k">Noch nie gesehen</span><span class="v">${P.newLeft} von ${P.total}</span></div>`;
+  html += `<div class="kv"><span class="k">🌱 Alle gefestigt</span><span class="v">${P.dMature == null ? 'noch nicht absehbar' : P.dMature === 0 ? 'geschafft!' : '≈ ' + plural(P.dMature, 'Tag', 'Tage') + ' · ' + fmtDay(dayStartIn(P.dMature) + 12 * 3600000)}</span></div>`;
+  if (P.dSeen > 1) {
+    const faster = L.daysToSeeAll(P.newLeft, P.rate + 10);
+    if (faster < P.dSeen) html += `<div class="kv"><span class="k">Mit 10 neuen Karten mehr pro Tag</span><span class="v">${plural(P.dSeen - faster, 'Tag', 'Tage')} früher</span></div>`;
+  }
+  html += `</div><div class="note">Tempo = neue Karten pro Tag im Schnitt der letzten ${plural(P.days, 'Tag', 'Tage')}. „Gefestigt“ heißt Stabilität ab 21 Tagen und geht davon aus, dass du meist „Gut“ drückst – vergessene Karten brauchen länger.</div>`;
+  return html;
+}
+
 // ---------- Darstellung ----------
 let lastView = null;
 function render() {
@@ -1059,6 +1229,11 @@ function renderDecks() {
   html += `<div class="goal-card">${ringHTML(c, G)}<div class="goal-text"><div class="hi">${esc(greeting())}</div>
     <div class="msg">${gm.msg}</div><div class="sub">${gm.sub}</div></div></div>`;
   html += weekHTML(streak);
+  if (revlogLoad.complete) {
+    const P = projection(() => true, false);
+    if (P.newLeft > 0 && P.dSeen) html += `<button class="finish-line" data-action="tab" data-tab="stats"><span>🏁</span><span class="grow">Noch <b>${plural(P.dSeen, 'Tag', 'Tage')}</b> durchziehen, dann hast du alle ${P.total} Karten gesehen</span><span>›</span></button>`;
+    else if (P.newLeft === 0 && P.total) html += `<button class="finish-line" data-action="tab" data-tab="stats"><span>🏁</span><span class="grow"><b>Alle ${P.total} Karten gesehen!</b> Jetzt festigen.</span><span>›</span></button>`;
+  }
   html += backupBanner();
   for (const { d, c } of list) {
     const tot = Math.max(1, c.total);
@@ -1325,6 +1500,7 @@ function renderStats() {
     <div class="tile"><div class="v">${today.n}</div><div class="l">Karten heute</div></div>
     <div class="tile"><div class="v">${Math.round(today.ms / MIN)}</div><div class="l">Minuten heute</div></div></div>`;
   if (today.n < goal() && streak) html += `<div class="note" style="text-align:center">Noch ${goal() - today.n} Karten heute, dann wächst deine Serie auf ${streak + 1}.</div>`;
+  html += projectionHTML(inSel);
   {
     const met = metSet(), frz = freezeSet();
     const first = S.revlog.length ? Math.ceil((now - S.revlog[0].ts) / DAY) + 1 : 0;

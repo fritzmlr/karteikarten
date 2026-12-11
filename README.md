@@ -40,7 +40,7 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 - `tests/run-tests.mjs`: Tests der Lernlogik (`node tests/run-tests.mjs`)
 
 ## Updates
-Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v6`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
+Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v7`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
 
 ## So plant FSRS (Kurzfassung)
 - **Abrufwahrscheinlichkeit:** R(t, S) = (1 + F · t / S)^(−w20), mit F = 0,9^(−1/w20) − 1. Nach S Tagen ist R genau 90 %.

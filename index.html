@@ -237,7 +237,12 @@ h2 { font-size: 13px; margin: 26px 4px 8px; color: var(--muted); font-weight: 60
 .tile .v { font: 700 28px/1.15 var(--round); font-variant-numeric: tabular-nums; }
 .tile .l { font-size: 12.5px; color: var(--muted); }
 .panel { background: var(--surface); border-radius: 18px; padding: 14px 16px; border: 1px solid rgba(255, 255, 255, .04); }
+.chart-wrap { position: relative; }
 .chart { display: flex; align-items: flex-end; gap: 3px; height: 130px; }
+.goal-line { position: absolute; left: 0; right: 0; border-top: 1.5px dashed rgba(255, 200, 87, .55); pointer-events: none; z-index: 1; }
+.goal-line span { position: absolute; right: 0; top: -17px; font: 650 11px var(--round); color: var(--gold); background: var(--surface); padding: 0 4px; border-radius: 4px; }
+.chart button.met i { background: #b8913f; }
+.chart button.met.today i { background: var(--gold); }
 .chart button { flex: 1; height: 100%; display: flex; align-items: flex-end; }
 .chart button:active { transform: none; }
 .chart i { display: block; width: 100%; border-radius: 4px 4px 2px 2px; background: #2f6e65; min-height: 3px; }
@@ -511,12 +516,14 @@ var Logic = (function () {
   // Heute zählt nur mit, wenn es den Schnitt hebt (ein angefangener Tag soll das Tempo nicht drücken).
   function newCardRate(revlog, now, rollover, windowDays) {
     windowDays = windowDays || 7;
-    const per = new Map(); let firstTs = null;
+    let firstTs = null;
+    const cutoff = now - (windowDays + 2) * DAY, recent = [];
     for (const r of revlog) {
       if (firstTs == null || r.ts < firstTs) firstTs = r.ts;
-      if (r.prevState === State.New) { const k = studyDayKey(r.ts, rollover); per.set(k, (per.get(k) || 0) + 1); }
+      if (r.ts >= cutoff) recent.push(r);
     }
     if (firstTs == null) return { rate: 0, days: 0 };
+    const g = groupByDay(recent, rollover), per = new Map([...g].map(([k, v]) => [k, v.newN]));
     const firstKey = studyDayKey(firstTs, rollover), today = per.get(dayKeyBefore(now, rollover, 0)) || 0;
     let sum = 0, n = 0;
     for (let i = 1; i <= windowDays; i++) {
@@ -527,6 +534,20 @@ var Logic = (function () {
     if (!n) return { rate: today, days: 1 };
     const avg = sum / n;
     return today > avg ? { rate: (sum + today) / (n + 1), days: n + 1 } : { rate: avg, days: n };
+  }
+  // Wiederholungen nach Lerntag gruppieren. Datum wird nur beim Tageswechsel neu berechnet –
+  // bei nach Zeit sortiertem Verlauf also einmal pro Tag statt einmal pro Eintrag.
+  function groupByDay(logs, rollover) {
+    const map = new Map(); let start = Infinity, end = -Infinity, cur = null;
+    for (const r of logs) {
+      if (r.ts < start || r.ts >= end) {
+        const k = studyDayKey(r.ts, rollover);
+        end = studyDayEnd(r.ts, rollover); start = studyDayStart(r.ts, rollover);
+        cur = map.get(k); if (!cur) { cur = { n: 0, ms: 0, newN: 0 }; map.set(k, cur); }
+      }
+      cur.n++; cur.ms += r.dur || 0; if (r.prevState === State.New) cur.newN++;
+    }
+    return map;
   }
   // Wie viele Tage (ab morgen) bis alle neuen Karten einmal dran waren
   function daysToSeeAll(newLeft, rate) {
@@ -546,7 +567,9 @@ var Logic = (function () {
       let c = card;
       if (c.state === State.Review && c.s >= matureS) return t;
       for (let k = 0; k < 30; k++) {
-        const r = sched.review(c, Rating.Good, Math.max(t, c.due || t));
+        const at = Math.max(t, c.due || t);
+        const r = sched._step ? sched._step(c, Rating.Good, at) : sched.review(c, Rating.Good, at);
+        r.card.due = at + r.ivl;
         c = r.card; t = c.last;
         if (c.state === State.Review && c.s >= matureS) return t;
         if (t - now > maxDays * DAY) break;
@@ -673,7 +696,7 @@ var Logic = (function () {
   }
 
   return { State, Rating, DEFAULT_W, createScheduler, newCard, formatInterval, studyDayKey, studyDayStart, studyDayEnd,
-    dayKeyBefore, newCardRate, daysToSeeAll, simulateMature, streakFrom, goalStreak, applyFreezes, longestStreak, detectDelimiter, parseCSV, prepareImport, guessMapping, cleanField, rowsToCards, toCSV,
+    dayKeyBefore, groupByDay, newCardRate, daysToSeeAll, simulateMature, streakFrom, goalStreak, applyFreezes, longestStreak, detectDelimiter, parseCSV, prepareImport, guessMapping, cleanField, rowsToCards, toCSV,
     FIELDS, FIELD_LABELS, MIN, DAY };
 })();
 // LOGIC-END
@@ -776,7 +799,8 @@ const DB = {
     });
   }
 };
-const save = p => p.catch(err => { console.error(err); toast('Speichern fehlgeschlagen: ' + (err && err.message || err)); });
+let dataVersion = 0;
+const save = p => (dataVersion++, p).catch(err => { console.error(err); toast('Speichern fehlgeschlagen: ' + (err && err.message || err)); });
 
 // ---------- Zustand ----------
 const S = {
@@ -861,7 +885,12 @@ function toast(msg) {
 }
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const fmtDate = ts => new Date(ts).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric' });
+// Formatierer einmal anlegen (jedes toLocaleDateString baut sonst einen neuen auf)
+const FMT_DATE = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric' });
+const FMT_DAY = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+const FMT_DM = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'numeric' });
+const FMT_WD = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
+const fmtDate = ts => FMT_DATE.format(new Date(ts));
 const isoDate = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
 // ---------- Aussprache (eingebaute Sprachausgabe des Geräts, funktioniert offline) ----------
@@ -1075,7 +1104,7 @@ function updateBadge() {
 }
 
 // ---------- Hochrechnung: wann ist der Stapel durch? ----------
-const fmtDay = ts => new Date(ts).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+const fmtDay = ts => FMT_DAY.format(new Date(ts));
 const dayIndex = ts => Math.round((L.studyDayStart(ts, S.settings.rollover) - L.studyDayStart(Date.now(), S.settings.rollover)) / DAY);
 const dayStartIn = i => { const d = new Date(L.studyDayStart(Date.now(), S.settings.rollover)); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + i, S.settings.rollover).getTime(); };
 function projection(inSel, withMature) {
@@ -1117,9 +1146,11 @@ function projectionChart(P) {
   const seenToday = P.total - P.newLeft, matToday = P.cards.filter(c => c.state === State.Review && c.s >= 21).length;
   seenAt[seenAt.length - 1][1] = seenToday; matAt[matAt.length - 1][1] = matToday;
   const futSeen = [[0, seenToday]], futMat = [[0, matToday]];
+  const mtSorted = P.mt ? [...P.mt].sort((a, b) => a - b) : [];
+  let mi = 0;
   for (let i = 1; i <= future; i++) {
     futSeen.push([i, Math.min(P.total, seenToday + P.rate * i)]);
-    if (P.mt) { const end = dayStartIn(i + 1); futMat.push([i, P.mt.filter(t => t < end).length]); }
+    if (P.mt) { const end = dayStartIn(i + 1); while (mi < mtSorted.length && mtSorted[mi] < end) mi++; futMat.push([i, mi]); }
   }
   const path = pts => pts.map((p, k) => (k ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
   let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hochrechnung: gelernte Karten über die Zeit">`;
@@ -1141,7 +1172,7 @@ function projectionChart(P) {
   if (P.dSeen && P.dSeen <= future) svg += `<circle cx="${X(P.dSeen)}" cy="${Y(total)}" r="4.5" fill="var(--accent)"/><text class="lab-acc" x="${X(P.dSeen)}" y="${Y(total) - 7}" text-anchor="middle">🏁</text>`;
   if (P.dMature != null && P.dMature <= future) svg += `<circle cx="${X(P.dMature)}" cy="${Y(total)}" r="4.5" fill="var(--due)"/><text class="lab-green" x="${X(P.dMature)}" y="${Y(total) - 7}" text-anchor="middle">🌱</text>`;
   const xl = (i, t, anchor) => `<text x="${X(i)}" y="${H - 6}" text-anchor="${anchor}">${t}</text>`;
-  svg += (past ? xl(-past, fmtDay(dayStartIn(-past)).replace(/^\w+\.?,? ?/, ''), 'start') : '') + xl(0, 'heute', past ? 'middle' : 'start') + xl(future, fmtDay(dayStartIn(future)).replace(/^\w+\.?,? ?/, ''), 'end');
+  svg += (past ? xl(-past, FMT_DM.format(new Date(dayStartIn(-past))), 'start') : '') + xl(0, 'heute', past ? 'middle' : 'start') + xl(future, FMT_DM.format(new Date(dayStartIn(future))), 'end');
   return svg + '</svg>';
 }
 function projectionHTML(inSel) {
@@ -1319,7 +1350,7 @@ function renderStudy(isNew) {
     html += `</div>`;
   }
   html += `</div>`;
-  if (study.revealed) html += `<div class="swipe-hint">Wischen: ← Nochmal · Gut →</div>`;
+  if (study.revealed && (S.meta.swipes || 0) < 3) html += `<div class="swipe-hint">Tipp: Wischen ← Nochmal · Gut →</div>`;
   html += `</div>`;
   $('#main').innerHTML = html;
 
@@ -1452,6 +1483,7 @@ function endDrag(e) {
     d.card.style.transform = `translateX(${dir * window.innerWidth * 1.1}px) rotate(${dir * 16}deg)`;
     d.card.style.opacity = '0';
     setTimeout(() => rate(dir > 0 ? 3 : 1), 170);
+    if ((S.meta.swipes || 0) < 3) { S.meta.swipes = (S.meta.swipes || 0) + 1; saveMeta('swipes'); }
   } else {
     d.card.classList.add('snap');
     d.card.style.transform = '';
@@ -1463,25 +1495,26 @@ document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
 
 // ----- Statistik -----
+let statsCache = null;
 function renderStats() {
   $('#top').innerHTML = `<h1 class="grow">Statistik</h1>`;
   renderTabs();
   if (!revlogLoad.complete) { $('#main').innerHTML = `<div class="empty"><p>Statistik wird geladen …</p></div>`; return; }
   const now = Date.now(), roll = S.settings.rollover;
+  // Unverändert seit dem letzten Öffnen (gleiche Daten, gleiche Stunde)? Dann sofort anzeigen.
+  const last = S.revlog[S.revlog.length - 1];
+  const cacheKey = [statsDeck, dataVersion, S.revlog.length, last && last.id, S.cards.length, todayKey(), Math.floor(now / 3600000)].join('|');
+  if (statsCache && statsCache.key === cacheKey) { $('#main').innerHTML = statsCache.html; $('#main').dataset.days = statsCache.days; return; }
   const inSel = x => statsDeck === 'all' || x.deckId === statsDeck;
   const logs = S.revlog.filter(inSel), cards = S.cards.filter(inSel);
-  const byDay = new Map();
-  for (const r of logs) {
-    const k = L.studyDayKey(r.ts, roll);
-    const o = byDay.get(k) || { n: 0, ms: 0 }; o.n++; o.ms += r.dur || 0; byDay.set(k, o);
-  }
+  const byDay = L.groupByDay(logs, roll);
   const tk = L.studyDayKey(now, roll);
   const streak = goalStreak();
   const today = byDay.get(tk) || { n: 0, ms: 0 };
 
   const days = [];
   for (let j = 29; j >= 0; j--) { const k = L.dayKeyBefore(now, roll, j); days.push({ k, n: (byDay.get(k) || { n: 0 }).n }); }
-  const max = Math.max(1, ...days.map(d => d.n));
+  const G = goal(), max = Math.max(1, G, ...days.map(d => d.n)) * 1.08;
   const label = k => { const [y, m, d] = k.split('-'); return `${+d}.${+m}.`; };
 
   let nNew = 0, nLearn = 0, nMature = 0, rSum = 0, rCount = 0;
@@ -1518,10 +1551,12 @@ function renderStats() {
       <div class="kv"><span class="k">Joker</span><span class="v">🧊 ${S.meta.freezes || 0} von ${MAX_FREEZES}</span></div></div>
       <div class="note">Für ${FREEZE_EVERY} Tage am Stück mit erreichtem Ziel gibt es einen Joker. Verpasst du einen Tag, rettet er automatisch deine Serie.</div>`;
   }
-  html += `<h2>Letzte 30 Tage</h2><div class="panel"><div class="chart">${days.map((d, idx) =>
-    `<button data-action="bar" data-i="${idx}" class="${idx === 29 ? 'today' : ''}" aria-label="${label(d.k)}: ${d.n} Karten"><i style="height:${d.n ? Math.max(3, d.n / max * 100) : 0}%"></i></button>`).join('')}</div>
+  const metDays = days.filter(d => d.n >= G).length;
+  html += `<h2>Letzte 30 Tage</h2><div class="panel"><div class="chart-wrap"><div class="goal-line" style="bottom:${G / max * 100}%"><span>Ziel ${G}</span></div>
+    <div class="chart">${days.map((d, idx) =>
+    `<button data-action="bar" data-i="${idx}" class="${idx === 29 ? 'today' : ''} ${d.n >= G ? 'met' : ''}" aria-label="${label(d.k)}: ${d.n} Karten"><i style="height:${d.n ? Math.max(3, d.n / max * 100) : 0}%"></i></button>`).join('')}</div></div>
     <div class="chart-x"><span>${label(days[0].k)}</span><span>${label(days[15].k)}</span><span>heute</span></div>
-    <div class="chart-info" id="chart-info">${days.some(d => d.n) ? `Tippe auf einen Balken · höchstens ${plural(max, 'Karte', 'Karten')} am Tag` : 'Noch keine Wiederholungen'}</div></div>`;
+    <div class="chart-info" id="chart-info">${days.some(d => d.n) ? `Gold = Tagesziel erreicht (${metDays}× in 30 Tagen) · Balken antippen` : 'Noch keine Wiederholungen'}</div></div>`;
   html += `<h2>Karten</h2><div class="panel"><div class="dist">
     <i style="width:${nNew / tot * 100}%;background:var(--new)"></i><i style="width:${nLearn / tot * 100}%;background:var(--learn)"></i><i style="width:${nMature / tot * 100}%;background:var(--due)"></i></div>
     <div class="legend"><span style="--c:var(--new)">Neu ${nNew}</span><span style="--c:var(--learn)">Lernend ${nLearn}</span><span style="--c:var(--due)">Gefestigt ${nMature}</span></div>
@@ -1534,6 +1569,7 @@ function renderStats() {
     <div class="note">„Tatsächlich behalten“ zählt nur Wiederholungen schon gelernter Karten, bei denen du nicht „Nochmal“ gewählt hast.</div>`;
   $('#main').innerHTML = html;
   $('#main').dataset.days = JSON.stringify(days);
+  statsCache = { key: cacheKey, html, days: $('#main').dataset.days };
 }
 
 // ----- Einstellungen -----
@@ -1794,7 +1830,7 @@ const actions = {
     const days = JSON.parse($('#main').dataset.days || '[]'); const d = days[+el.dataset.i]; if (!d) return;
     document.querySelectorAll('.chart button').forEach(b => b.classList.toggle('sel', b === el));
     const [y, m, dd] = d.k.split('-');
-    const wd = new Date(+y, +m - 1, +dd).toLocaleDateString('de-DE', { weekday: 'short' });
+    const wd = FMT_WD.format(new Date(+y, +m - 1, +dd));
     $('#chart-info').textContent = `${wd} ${+dd}.${+m}.: ${plural(d.n, 'Karte', 'Karten')}`;
   }
 };
@@ -1882,6 +1918,7 @@ async function loadFullRevlog(gen) {
   else if (view === 'study' && study && !study.current) renderStudy();
 }
 async function loadState() {
+  dataVersion++;
   const [decks, cards, meta, recent] = await Promise.all([DB.getAll('decks'), DB.getAll('cards'), DB.getAll('meta'),
     DB.getRange('revlog', 'ts', IDBKeyRange.lowerBound(Date.now() - 2 * DAY))]);
   S.decks = decks.sort((a, b) => a.created - b.created);

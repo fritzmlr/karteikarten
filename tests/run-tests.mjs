@@ -321,6 +321,15 @@ console.log('\nHochrechnung');
   });
 }
 
+test('Gruppierung nach Lerntag: sortiert und unsortiert gleich, Tageswechsel um 4 Uhr', () => {
+  const at = (d, h, m = 0) => new Date(2026, 11, d, h, m).getTime();
+  const logs = [at(10, 3, 59), at(10, 4, 0), at(10, 23), at(11, 2), at(11, 5)].map((ts, i) => ({ ts, dur: 1000, prevState: i % 2 ? 0 : 2 }));
+  const sorted = L.groupByDay(logs, 4), shuffled = L.groupByDay([logs[3], logs[0], logs[4], logs[2], logs[1]], 4);
+  const plain = m => Object.fromEntries([...m].sort().map(([k, v]) => [k, [v.n, v.newN]]));
+  assert.deepEqual(plain(sorted), { '2026-12-09': [1, 0], '2026-12-10': [3, 2], '2026-12-11': [1, 0] });
+  assert.deepEqual(plain(shuffled), plain(sorted));
+});
+
 console.log('\nDatum');
 test('Lerntag wechselt um 4 Uhr', () => {
   const at = (h) => new Date(2026, 11, 10, h, 30).getTime();

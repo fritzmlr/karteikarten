@@ -524,13 +524,16 @@ var Logic = (function () {
   // Heute zählt nur mit, wenn es den Schnitt hebt (ein angefangener Tag soll das Tempo nicht drücken).
   function newCardRate(revlog, now, rollover, windowDays) {
     windowDays = windowDays || 7;
-    let firstTs = null;
+    if (!revlog.length) return { rate: 0, days: 0 };
     const cutoff = now - (windowDays + 2) * DAY, recent = [];
-    for (const r of revlog) {
-      if (firstTs == null || r.ts < firstTs) firstTs = r.ts;
-      if (r.ts >= cutoff) recent.push(r);
+    let firstTs = revlog[0].ts, sorted = true;
+    // Von hinten lesen, bis der Zeitraum verlassen ist (bei sortiertem Verlauf nur wenige Einträge)
+    for (let i = revlog.length - 1; i >= 0; i--) {
+      const r = revlog[i];
+      if (i < revlog.length - 1 && r.ts > revlog[i + 1].ts) sorted = false;
+      if (r.ts >= cutoff) recent.push(r); else if (sorted) break;
     }
-    if (firstTs == null) return { rate: 0, days: 0 };
+    if (!sorted) { recent.length = 0; for (const r of revlog) { if (r.ts < firstTs) firstTs = r.ts; if (r.ts >= cutoff) recent.push(r); } }
     const g = groupByDay(recent, rollover), per = new Map([...g].map(([k, v]) => [k, v.newN]));
     const firstKey = studyDayKey(firstTs, rollover), today = per.get(dayKeyBefore(now, rollover, 0)) || 0;
     let sum = 0, n = 0;
@@ -964,17 +967,30 @@ if (Speech.ok) speechSynthesis.onvoiceschanged = () => { if (view === 'settings'
 const speakBtn = (what, label) => Speech.ok ? `<button class="speak" data-action="speak" data-what="${what}" aria-label="${label}">${ICON.speaker}</button>` : '';
 
 // ---------- Tagesziel, Serie, Joker, Belohnungen ----------
+// Kleiner Zwischenspeicher für Werte, die pro Bildschirm mehrfach gebraucht werden.
+// Er verfällt automatisch, sobald sich Daten ändern (Speichern, neue Wiederholung, neuer Tag).
+let memoKey = '', memo = new Map();
+function memoized(name, fn) {
+  const last = S.revlog[S.revlog.length - 1];
+  const key = dataVersion + '|' + S.revlog.length + '|' + (last && last.id) + '|' + S.cards.length + '|' + S.decks.length + '|' + todayKey();
+  if (key !== memoKey) { memoKey = key; memo = new Map(); }
+  if (!memo.has(name)) memo.set(name, fn());
+  return memo.get(name);
+}
 // Ziel je Sprache (0 = kein Ziel). Aktiv sind Sprachen, für die es Stapel mit Karten gibt.
 const langGoal = l => { const g = (S.settings.goals || {})[l]; return g != null ? g : l === 'en' ? (S.settings.dailyGoal || 100) : 50; };
-function activeLangs() {
+function activeLangs() { return memoized('activeLangs', computeActiveLangs).slice(); }
+function computeActiveLangs() {
   const have = new Set(S.cards.map(c => c.deckId));
   const ls = [...new Set(S.decks.filter(d => have.has(d.id)).map(d => LANGS[d.lang] ? d.lang : 'en'))].sort((a, b) => a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b));
   const act = ls.filter(l => langGoal(l) > 0);
   return act.length ? act : ['en'];
 }
 const goal = () => activeLangs().reduce((a, l) => a + langGoal(l), 0);
-const todayCount = () => todayLogs().length;
-const todayCountLang = l => todayLogs().filter(r => deckLang(r.deckId) === l).length;
+const todayCount = () => memoized('todayN', () => todayLogs().length);
+const todayCountLang = l => memoized('today', () => {
+  const m = {}; for (const r of todayLogs()) { const k = deckLang(r.deckId); m[k] = (m[k] || 0) + 1; } return m;
+})[l] || 0;
 const langLeft = l => Math.max(0, langGoal(l) - todayCountLang(l));
 const totalLeft = () => activeLangs().reduce((a, l) => a + langLeft(l), 0);
 const allGoalsMet = () => totalLeft() === 0;
@@ -1071,6 +1087,10 @@ function weekHTML(streak) {
 let actx = null;
 function chime(kind) {
   if (S.settings.sounds === false) return;
+  // erst nach dem Zeichnen der nächsten Karte, damit der Ton sie nicht aufhält
+  setTimeout(() => playChime(kind), 0);
+}
+function playChime(kind) {
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state === 'suspended') actx.resume();
@@ -1172,9 +1192,10 @@ function updateBadge() {
 const fmtDay = ts => FMT_DAY.format(new Date(ts));
 const dayIndex = ts => Math.round((L.studyDayStart(ts, S.settings.rollover) - L.studyDayStart(Date.now(), S.settings.rollover)) / DAY);
 const dayStartIn = i => { const d = new Date(L.studyDayStart(Date.now(), S.settings.rollover)); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + i, S.settings.rollover).getTime(); };
-function projection(inSel, withMature) {
+function projection(inSel, withMature, all) {
+  if (all === true && !withMature) return memoized('projAll', () => projection(inSel, false, 'direct'));
   const now = Date.now(), roll = S.settings.rollover;
-  const cards = S.cards.filter(inSel), logs = S.revlog.filter(inSel);
+  const cards = all ? S.cards : S.cards.filter(inSel), logs = all ? S.revlog : S.revlog.filter(inSel);
   const total = cards.length, newLeft = cards.filter(c => c.state === State.New).length;
   const { rate, days } = L.newCardRate(logs, now, roll);
   const dSeen = L.daysToSeeAll(newLeft, rate);
@@ -1240,8 +1261,8 @@ function projectionChart(P) {
   svg += (past ? xl(-past, FMT_DM.format(new Date(dayStartIn(-past))), 'start') : '') + xl(0, 'heute', past ? 'middle' : 'start') + xl(future, FMT_DM.format(new Date(dayStartIn(future))), 'end');
   return svg + '</svg>';
 }
-function projectionHTML(inSel) {
-  const P = projection(inSel, true);
+function projectionHTML(inSel, all) {
+  const P = projection(inSel, true, all);
   if (!P.total) return '';
   let html = `<h2>Hochrechnung</h2><div class="panel">`;
   if (!P.logs.length) return html + `<div class="note" style="margin:0">Lerne ein, zwei Tage – dann rechne ich hoch, wann du mit dem Stapel durch bist.</div></div>`;
@@ -1324,7 +1345,7 @@ function renderDecks() {
     return { d, c, n };
   });
   const langs = activeLangs(), G = goal(), left = totalLeft(), streak = goalStreak();
-  const c = langs.length > 1 ? G - left + Math.max(0, todayCount() - G) * (left ? 0 : 1) : todayCount();
+  const c = todayCount();
   const gm = goalMessage(left ? G - left : Math.max(G, todayCount()), G, streak);
   if (langs.length > 1) {
     if (left) gm.sub = langs.filter(l => langLeft(l) > 0).map(l => `${LANGS[l].flag} noch ${langLeft(l)}`).join(' · ') + ` · ≈ ${minutesFor(left)} Min`;
@@ -1337,7 +1358,7 @@ function renderDecks() {
   }
   html += weekHTML(streak);
   if (revlogLoad.complete) {
-    const P = projection(() => true, false);
+    const P = projection(() => true, false, true);
     if (P.newLeft > 0 && P.dSeen) html += `<button class="finish-line" data-action="tab" data-tab="stats"><span>🏁</span><span class="grow">Noch <b>${plural(P.dSeen, 'Tag', 'Tage')}</b> durchziehen, dann hast du alle ${P.total} Karten gesehen</span><span>›</span></button>`;
     else if (P.newLeft === 0 && P.total) html += `<button class="finish-line" data-action="tab" data-tab="stats"><span>🏁</span><span class="grow"><b>Alle ${P.total} Karten gesehen!</b> Jetzt festigen.</span><span>›</span></button>`;
   }
@@ -1621,7 +1642,7 @@ function renderStats() {
     <div class="tile"><div class="v">${today.n}</div><div class="l">Karten heute</div></div>
     <div class="tile"><div class="v">${Math.round(today.ms / MIN)}</div><div class="l">Minuten heute</div></div></div>`;
   if (totalLeft() > 0 && streak) html += `<div class="note" style="text-align:center">Noch ${totalLeft()} Karten heute, dann wächst deine Serie auf ${streak + 1}.</div>`;
-  html += projectionHTML(inSel);
+  html += projectionHTML(inSel, statsDeck === 'all');
   {
     const met = metSet(), frz = freezeSet();
     const first = S.revlog.length ? Math.ceil((now - S.revlog[0].ts) / DAY) + 1 : 0;

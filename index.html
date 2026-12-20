@@ -621,13 +621,13 @@ var Logic = (function () {
   const FIELDS = ['front', 'back', 'example', 'hint', 'category'];
   const FIELD_LABELS = { front: 'Vorderseite', back: 'Rückseite', example: 'Beispielsatz', hint: 'Hinweis', category: 'Kategorie' };
   const ALIASES = {
-    front: ['front', 'vorderseite', 'vorne', 'englisch', 'english', 'word', 'wort', 'begriff', 'term', 'question', 'frage', 'vokabel', 'en'],
+    front: ['front', 'vorderseite', 'vorne', 'englisch', 'english', 'spanisch', 'spanish', 'español', 'espanol', 'französisch', 'french', 'français', 'word', 'wort', 'begriff', 'term', 'question', 'frage', 'vokabel', 'en', 'es', 'fr'],
     back: ['back', 'rückseite', 'rueckseite', 'hinten', 'deutsch', 'german', 'translation', 'übersetzung', 'uebersetzung', 'answer', 'antwort', 'bedeutung', 'meaning', 'de'],
     example: ['example', 'beispiel', 'beispielsatz', 'sentence', 'satz', 'examplesentence', 'example_sentence'],
     hint: ['hint', 'hinweis', 'note', 'notes', 'notiz', 'tipp', 'tip', 'info', 'extra'],
     category: ['category', 'kategorie', 'tag', 'tags', 'thema', 'topic', 'gruppe', 'group']
   };
-  const norm = s => String(s || '').toLowerCase().replace(/[^a-zäöüß_]/g, '');
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-zäöüßñçé_]/g, '');
   function fieldForHeader(name) {
     const n = norm(name);
     if (!n) return null;
@@ -893,34 +893,58 @@ const FMT_WD = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
 const fmtDate = ts => FMT_DATE.format(new Date(ts));
 const isoDate = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
+// ---------- Sprachen der Stapel ----------
+const LANGS = {
+  en: { name: 'Englisch', flag: '🇬🇧', pref: ['en-au', 'en-gb', 'en-us'], auto: 'australisch', test: "G'day mate, how ya going?" },
+  es: { name: 'Spanisch', flag: '🇪🇸', pref: ['es-es', 'es-mx', 'es-us'], auto: 'Spanien', test: '¡Hola! ¿Qué tal? Me llamo Lukas.' },
+  fr: { name: 'Französisch', flag: '🇫🇷', pref: ['fr-fr', 'fr-ca'], auto: 'Frankreich', test: 'Bonjour, ça va ?' }
+};
+const deckLang = id => { const d = deckById(id); return d && LANGS[d.lang] ? d.lang : 'en'; };
+// Sprache eines neuen Stapels erraten: erst am Namen, dann an typischen Zeichen der Vorderseite
+function guessLang(name, fronts) {
+  if (/span|españ|espan/i.test(name)) return 'es';
+  if (/franz|fran[cç]|french/i.test(name)) return 'fr';
+  if (/engl|aussie|austral/i.test(name)) return 'en';
+  const t = fronts.slice(0, 60).join(' ');
+  if (/[ñ¿¡]/i.test(t)) return 'es';
+  if (/[çœ]|\b(le|la|les|un|une|des|je|tu|est)\b.*\b(le|la|les|un|une|des|je|tu|est)\b/i.test(t) && /[éèêàç]/i.test(t)) return 'fr';
+  const accented = (t.match(/[áéíóú]/gi) || []).length;
+  return accented >= 5 ? 'es' : 'en';
+}
+
 // ---------- Aussprache (eingebaute Sprachausgabe des Geräts, funktioniert offline) ----------
 const Speech = {
   ok: 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined',
-  voices() {
+  voices(lang) {
     if (!this.ok) return [];
-    return speechSynthesis.getVoices().filter(v => /^en[-_]/i.test(v.lang) || v.lang.toLowerCase() === 'en');
+    lang = lang || 'en';
+    const re = new RegExp('^' + lang + '([-_]|$)', 'i');
+    return speechSynthesis.getVoices().filter(v => re.test(v.lang));
   },
-  // Gewählte Stimme, sonst australisch → britisch → amerikanisch → irgendeine englische
-  voice() {
-    const vs = this.voices();
-    if (S.settings.voiceURI) { const v = vs.find(x => x.voiceURI === S.settings.voiceURI); if (v) return v; }
-    for (const pre of ['en-au', 'en-gb', 'en-us']) {
+  chosen(lang) { const m = S.settings.voices || {}; return m[lang] || (lang === 'en' ? S.settings.voiceURI : '') || ''; },
+  // Gewählte Stimme, sonst die bevorzugte Region der Sprache (Englisch: australisch → britisch → amerikanisch)
+  voice(lang) {
+    lang = LANGS[lang] ? lang : 'en';
+    const vs = this.voices(lang), uri = this.chosen(lang);
+    if (uri) { const v = vs.find(x => x.voiceURI === uri); if (v) return v; }
+    for (const pre of LANGS[lang].pref) {
       const m = vs.filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(pre));
       if (m.length) return m.find(v => v.localService) || m[0];
     }
     return vs[0] || null;
   },
   clean(t) { return String(t || '').replace(/[()\[\]„“"]/g, '').replace(/\s*\n+\s*/g, '. ').trim(); },
-  say(text, btn) {
+  say(text, btn, lang) {
     if (!this.ok) return toast('Vorlesen wird auf diesem Gerät nicht unterstützt');
+    lang = LANGS[lang] ? lang : 'en';
     const t = this.clean(text);
     if (!t) return;
     speechSynthesis.cancel();
     document.querySelectorAll('.speak.playing').forEach(b => b.classList.remove('playing'));
     const u = new SpeechSynthesisUtterance(t);
-    const v = this.voice();
+    const v = this.voice(lang);
     if (v) u.voice = v;
-    u.lang = v ? v.lang : 'en-AU';
+    u.lang = v ? v.lang : { en: 'en-AU', es: 'es-ES', fr: 'fr-FR' }[lang];
     u.rate = S.settings.speechRate || 0.9;
     if (btn) { btn.classList.add('playing'); u.onend = u.onerror = () => btn.classList.remove('playing'); }
     speechSynthesis.speak(u);
@@ -1242,12 +1266,12 @@ function installBanner() {
 }
 
 function renderDecks() {
-  $('#top').innerHTML = `<h1 class="grow">Karteikarten</h1><button class="icon-btn" data-action="import-csv" aria-label="CSV importieren">${ICON.plus}</button>`;
+  $('#top').innerHTML = `<h1 class="grow">Karteikarten</h1><button class="icon-btn" data-action="add-deck" aria-label="Stapel hinzufügen">${ICON.plus}</button>`;
   let html = installBanner();
   if (!S.decks.length) {
     html += `<div class="empty"><div class="big-icon">${ICON.cards}</div><h1>Willkommen!</h1><p>Importiere deine Vokabeln als CSV-Datei<br>oder probiere es mit dem Beispielstapel.</p></div>`;
     $('#main').innerHTML = html;
-    renderTabs(`<button class="cta" data-action="import-csv"><div><b>CSV importieren</b><span>Datei aus „Dateien“ oder iCloud Drive wählen</span></div>${ICON.plus}</button>
+    renderTabs(`<button class="cta" data-action="add-deck"><div><b>Stapel hinzufügen</b><span>aus der Bibliothek oder eigene CSV-Datei</span></div>${ICON.plus}</button>
       <button class="btn" style="margin:0 0 10px" data-action="load-sample">Beispielstapel laden (10 Karten)</button>`);
     return;
   }
@@ -1274,7 +1298,7 @@ function renderDecks() {
     for (const x of S.cards) if (x.deckId === d.id && x.state !== State.New) { if (x.state === State.Review && x.s >= 21) mature++; else learning++; }
     html += `<button class="deck" data-action="open-deck" data-id="${d.id}"><div class="grow">
       <div class="deck-name">${esc(d.name)}</div>
-      <div class="deck-meta">${plural(c.total, 'Karte', 'Karten')} · ${Math.round(mature / tot * 100)} % gefestigt</div>
+      <div class="deck-meta">${LANGS[d.lang || 'en'].flag} ${plural(c.total, 'Karte', 'Karten')} · ${Math.round(mature / tot * 100)} % gefestigt</div>
       <div class="chips">${chip(c.new, 'neu', 'new')}${chip(c.learn, 'lernen', 'learn')}${chip(c.due, 'fällig', 'due')}</div>
       <div class="deck-bar"><i style="width:${mature / tot * 100}%;background:var(--due)"></i><i style="width:${learning / tot * 100}%;background:var(--learn)"></i></div>
       </div><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>`;
@@ -1316,7 +1340,7 @@ function showNext() {
   study.shownAt = Date.now();
   $('#main').scrollTop = 0;
   renderStudy(true);
-  if (study.current && S.settings.autoSpeak) Speech.say(study.current.front, $('.front-row .speak'));
+  if (study.current && S.settings.autoSpeak) Speech.say(study.current.front, $('.front-row .speak'), deckLang(study.deckId));
   else Speech.stop();
 }
 function studyHeader(deck) {
@@ -1593,20 +1617,24 @@ function renderSettings() {
     ${num('retention', 'Zielbehaltensrate in %', 'höher = öfter wiederholen (80–97)', 80, 97)}
     ${num('rollover', 'Neuer Tag beginnt um', 'Uhr (0–23)', 0, 23)}</div>`;
   if (Speech.ok) {
-    const vs = Speech.voices(), cur = Speech.voice();
-    const accent = l => ({ 'en-au': 'Australisch', 'en-gb': 'Britisch', 'en-us': 'Amerikanisch', 'en-ie': 'Irisch', 'en-in': 'Indisch', 'en-za': 'Südafrikanisch', 'en-nz': 'Neuseeländisch' })[l.replace('_', '-').toLowerCase()] || l;
-    const sorted = [...vs].sort((a, b) => (a.lang.toLowerCase().startsWith('en-au') ? 0 : 1) - (b.lang.toLowerCase().startsWith('en-au') ? 0 : 1) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
-    html += `<h2>Aussprache</h2><div class="panel">
-      <div class="row"><label for="set-voice">Stimme<small>${cur ? 'jetzt: ' + esc(cur.name) + ' (' + accent(cur.lang) + ')' : 'Stimmen werden geladen …'}</small></label>
-        <select id="set-voice" data-speech="voiceURI" style="max-width:52%"><option value="">Automatisch (australisch)</option>${sorted.map(v =>
-          `<option value="${esc(v.voiceURI)}" ${S.settings.voiceURI === v.voiceURI ? 'selected' : ''}>${esc(v.name)} · ${accent(v.lang)}</option>`).join('')}</select></div>
-      <div class="row"><label for="set-rate">Sprechtempo</label>
+    const accent = l => ({ 'en-au': 'Australisch', 'en-gb': 'Britisch', 'en-us': 'Amerikanisch', 'en-ie': 'Irisch', 'en-in': 'Indisch', 'en-za': 'Südafrikanisch', 'en-nz': 'Neuseeländisch',
+      'es-es': 'Spanien', 'es-mx': 'Mexiko', 'es-us': 'USA', 'es-ar': 'Argentinien', 'es-co': 'Kolumbien', 'fr-fr': 'Frankreich', 'fr-ca': 'Kanada' })[l.replace('_', '-').toLowerCase()] || l;
+    const used = ['en', ...new Set(S.decks.map(d => d.lang).filter(l => l && l !== 'en' && LANGS[l]))];
+    html += `<h2>Aussprache</h2><div class="panel">`;
+    for (const lg of used) {
+      const vs = Speech.voices(lg), cur = Speech.voice(lg), pre = LANGS[lg].pref[0];
+      const sorted = [...vs].sort((a, b) => (a.lang.toLowerCase().replace('_', '-').startsWith(pre) ? 0 : 1) - (b.lang.toLowerCase().replace('_', '-').startsWith(pre) ? 0 : 1) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+      html += `<div class="row"><label for="set-voice-${lg}">${LANGS[lg].flag} Stimme ${LANGS[lg].name}<small>${cur ? 'jetzt: ' + esc(cur.name) + ' (' + accent(cur.lang) + ')' : vs.length ? '' : 'keine Stimme gefunden'}</small></label>
+        <select id="set-voice-${lg}" data-voice-lang="${lg}" style="max-width:46%"><option value="">Automatisch (${LANGS[lg].auto})</option>${sorted.map(v =>
+          `<option value="${esc(v.voiceURI)}" ${Speech.chosen(lg) === v.voiceURI ? 'selected' : ''}>${esc(v.name)} · ${accent(v.lang)}</option>`).join('')}</select>
+        ${speakBtn('test', 'Stimme testen').replace('data-action="speak"', `data-action="speak-test" data-lang="${lg}"`)}</div>`;
+    }
+    html += `<div class="row"><label for="set-rate">Sprechtempo</label>
         <select id="set-rate" data-speech="speechRate">${[[0.7, 'langsam'], [0.9, 'normal'], [1.05, 'schnell']].map(([v, n]) =>
           `<option value="${v}" ${Math.abs((S.settings.speechRate || 0.9) - v) < 0.01 ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <label class="row toggle-row"><span style="flex:1">Wort automatisch vorlesen<small style="display:block;color:var(--faint);font-size:13px">sobald eine neue Karte erscheint</small></span>
-        <input type="checkbox" data-speech="autoSpeak" ${S.settings.autoSpeak ? 'checked' : ''}></label>
-      <div class="row"><span style="flex:1">Stimme testen</span>${speakBtn('test', 'Stimme testen').replace('data-action="speak"', 'data-action="speak-test"')}</div></div>
-      <div class="note">Mehr Stimmen: iPhone-Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Englisch. Kein Ton? Lautstärke und Stummschalter prüfen.</div>`;
+        <input type="checkbox" data-speech="autoSpeak" ${S.settings.autoSpeak ? 'checked' : ''}></label></div>
+      <div class="note">Jeder Stapel wird in seiner Sprache vorgelesen. Mehr Stimmen: iPhone-Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen. Kein Ton? Lautstärke und Stummschalter prüfen.</div>`;
   }
   const last = S.meta.lastBackup;
   html += `<h2>Backup</h2><div class="panel" style="padding-top:4px">
@@ -1614,11 +1642,12 @@ function renderSettings() {
     <button class="btn" data-action="backup-import">Backup einspielen</button>
     <div class="note">Letztes Backup: ${last ? fmtDate(last) : 'noch nie'}. Auf dem iPhone „In Dateien sichern“ wählen, am besten in iCloud Drive.</div></div>`;
   html += `<h2>Karten</h2><div class="panel" style="padding-top:4px">
-    <button class="btn" data-action="import-csv">CSV importieren</button>
+    <button class="btn" data-action="add-deck">Stapel hinzufügen</button>
     <button class="btn" data-action="csv-export" ${S.cards.length ? '' : 'disabled'}>Karten als CSV exportieren</button>
     <button class="btn" data-action="load-sample">Beispielstapel laden</button></div>`;
   if (S.decks.length) {
     html += `<h2>Stapel</h2><div class="panel">${S.decks.map(d => `<div class="deck-row"><div class="grow">${esc(d.name)}</div>
+      <select data-deck-lang="${d.id}" aria-label="Sprache von ${esc(d.name)}" style="width:76px;padding:8px 6px">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${(d.lang || 'en') === k ? 'selected' : ''}>${v.flag} ${k.toUpperCase()}</option>`).join('')}</select>
       <button class="small-btn" data-action="deck-rename" data-id="${d.id}">Umbenennen</button>
       <button class="small-btn danger" data-action="deck-delete" data-id="${d.id}">Löschen</button></div>`).join('')}</div>`;
   }
@@ -1657,7 +1686,8 @@ async function onCsvFile(file) {
   const prep = L.prepareImport(text);
   if (!prep.rows.length) return toast('Keine Zeilen in der Datei gefunden');
   const name = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || 'Neuer Stapel';
-  importState = { prep, name, useHeader: prep.hasHeader, map: L.guessMapping(prep.header, prep.ncols) };
+  const map = L.guessMapping(prep.header, prep.ncols);
+  importState = { prep, name, useHeader: prep.hasHeader, map, lang: guessLang(name, prep.rows.slice(prep.hasHeader ? 1 : 0).map(r => r[map.front] || '')) };
   renderImportSheet();
 }
 function importRows() { return importState.useHeader ? importState.prep.rows.slice(1) : importState.prep.rows; }
@@ -1674,6 +1704,7 @@ function renderImportSheet() {
   let html = `<div class="sheet"><h1>CSV importieren</h1><div class="note" style="margin-bottom:10px">${p.rows.length} Zeilen · Trennzeichen: ${delimName}</div>
     <div class="map-row"><label for="imp-name">Stapelname</label><input type="text" id="imp-name" value="${esc(st.name)}" style="flex:1"></div>
     ${existing ? `<div class="note">Stapel existiert schon: Karten werden ergänzt, Doppelte übersprungen.</div>` : ''}
+    <div class="map-row"><label for="imp-lang">Sprache</label><select id="imp-lang" style="flex:1">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${st.lang === k ? 'selected' : ''}>${v.flag} ${v.name} (Vorderseite)</option>`).join('')}</select></div>
     <label class="check-row"><input type="checkbox" id="imp-header" ${st.useHeader ? 'checked' : ''}> Erste Zeile ist Kopfzeile</label>
     <h2 style="margin-top:6px">Spalten zuordnen</h2>`;
   for (const f of L.FIELDS) {
@@ -1687,12 +1718,49 @@ function renderImportSheet() {
     <button class="btn" data-action="sheet-close">Abbrechen</button></div>`;
   const sh = $('#sheet'); sh.innerHTML = html; sh.hidden = false;
 }
+// ---------- Stapel-Bibliothek (fertige Stapel im Ordner decks/) ----------
+let library = null;
+async function openAddSheet() {
+  const sh = $('#sheet');
+  const draw = () => {
+    const items = (library || []).map(d => {
+      const have = S.decks.find(x => x.name.toLowerCase() === d.name.toLowerCase());
+      const n = have ? S.cards.filter(c => c.deckId === have.id).length : 0;
+      return `<button class="deck" data-action="lib-load" data-file="${esc(d.file)}" ${have && n >= d.count ? 'disabled' : ''}><div class="grow">
+        <div class="deck-name">${LANGS[d.lang] ? LANGS[d.lang].flag + ' ' : ''}${esc(d.name)}</div><div class="deck-meta">${plural(d.count, 'Karte', 'Karten')} · ${esc(d.desc || '')}</div></div>
+        <span class="chip" style="--c:var(--${have && n >= d.count ? 'due' : 'new'})">${have && n >= d.count ? 'geladen' : have ? 'ergänzen' : 'laden'}</span></button>`;
+    }).join('');
+    sh.innerHTML = `<div class="sheet"><h1>Stapel hinzufügen</h1><div class="note" style="margin:0 0 12px">Fertige Stapel mit einem Tipp laden oder eine eigene CSV-Datei wählen.</div>
+      ${library == null ? '<div class="note">Bibliothek wird geladen …</div>' : items || '<div class="note">Bibliothek nicht erreichbar – dafür braucht es kurz Internet.</div>'}
+      <button class="btn primary" data-action="pick-csv">Eigene CSV-Datei wählen</button>
+      <button class="btn" data-action="sheet-close">Abbrechen</button></div>`;
+    sh.hidden = false;
+  };
+  draw();
+  if (library == null) {
+    try { const r = await fetch('decks/index.json', { cache: 'no-cache' }); library = r.ok ? await r.json() : []; }
+    catch (_) { library = []; }
+    if (!sh.hidden && !importState) draw();
+    if (!library.length) library = null;   // beim nächsten Öffnen erneut versuchen
+  }
+}
+async function loadLibraryDeck(file) {
+  const d = (library || []).find(x => x.file === file); if (!d) return;
+  let text;
+  try { const r = await fetch('decks/' + encodeURIComponent(file), { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); text = await r.text(); }
+  catch (_) { return toast('Keine Verbindung – zum Laden braucht es kurz Internet'); }
+  const prep = L.prepareImport(text), map = L.guessMapping(prep.header, prep.ncols);
+  const r = addCards(d.name, L.rowsToCards(prep.hasHeader ? prep.rows.slice(1) : prep.rows, map), d.lang);
+  closeSheet(); view = 'decks'; render();
+  toast(r.added ? `${d.name}: ${plural(r.added, 'Karte', 'Karten')} geladen` : `${d.name} ist schon vollständig`);
+}
 function closeSheet() { $('#sheet').hidden = true; $('#sheet').innerHTML = ''; importState = null; }
-function addCards(deckName, fields) {
+function addCards(deckName, fields, lang) {
   const now = Date.now();
   let deck = S.decks.find(d => d.name.toLowerCase() === deckName.toLowerCase());
   const newDeck = !deck;
-  if (!deck) { deck = { id: uid(), name: deckName, created: now }; S.decks.push(deck); }
+  if (!deck) { deck = { id: uid(), name: deckName, created: now, lang: lang || 'en' }; S.decks.push(deck); }
+  else if (lang && !deck.lang) { deck.lang = lang; save(DB.put('decks', deck)); }
   const seen = new Set(S.cards.filter(c => c.deckId === deck.id).map(c => (c.front + '\u0000' + c.back).toLowerCase()));
   let order = S.cards.filter(c => c.deckId === deck.id).reduce((m, c) => Math.max(m, c.order), -1) + 1;
   const added = [];
@@ -1709,7 +1777,7 @@ function addCards(deckName, fields) {
 function doImport() {
   const name = ($('#imp-name').value || '').trim() || 'Neuer Stapel';
   const cards = L.rowsToCards(importRows(), importState.map);
-  const r = addCards(name, cards);
+  const r = addCards(name, cards, ($('#imp-lang') || {}).value || importState.lang);
   closeSheet();
   view = 'decks'; render();
   toast(`${plural(r.added, 'Karte', 'Karten')} importiert` + (r.skipped ? `, ${r.skipped} doppelt übersprungen` : ''));
@@ -1809,10 +1877,13 @@ const actions = {
   'open-deck': el => openDeck(el.dataset.id),
   'back': () => { clearTimeout(doneTimer); Speech.stop(); study = null; view = 'decks'; render(); },
   'reveal': () => reveal(),
-  'speak': el => { if (study && study.current) Speech.say(study.current[el.dataset.what], el); },
+  'speak': el => { if (study && study.current) Speech.say(study.current[el.dataset.what], el, deckLang(study.deckId)); },
   'cele-close': () => { $('#celebrate').hidden = true; },
   'cele-home': () => { $('#celebrate').hidden = true; clearTimeout(doneTimer); Speech.stop(); study = null; view = 'decks'; render(); },
-  'speak-test': el => Speech.say("G'day mate, how ya going?", el),
+  'speak-test': el => { const l = el.dataset.lang || 'en'; Speech.say(LANGS[l].test, el, l); },
+  'add-deck': () => openAddSheet(),
+  'pick-csv': () => { closeSheet(); startCsvImport(); },
+  'lib-load': el => loadLibraryDeck(el.dataset.file),
   'rate': el => rate(Number(el.dataset.g)),
   'undo': () => undo(),
   'continue': () => continuePractice(),
@@ -1858,21 +1929,33 @@ document.addEventListener('change', e => {
     if (k === 'sounds' && el.checked) chime('milestone');
     return toast('Gespeichert');
   }
+  if (el.dataset.voiceLang) {
+    const lg = el.dataset.voiceLang;
+    S.settings.voices = Object.assign({}, S.settings.voices, { [lg]: el.value });
+    if (lg === 'en') S.settings.voiceURI = el.value;
+    saveMeta('settings'); render(); toast('Gespeichert');
+    return Speech.say(LANGS[lg].test, null, lg);
+  }
+  if (el.dataset.deckLang) {
+    const d = deckById(el.dataset.deckLang); if (!d) return;
+    d.lang = el.value; save(DB.put('decks', d)); toast(`${d.name}: ${LANGS[d.lang].name}`);
+    return render();
+  }
   if (el.dataset.speech) {
     const k = el.dataset.speech;
     S.settings[k] = k === 'autoSpeak' ? el.checked : k === 'speechRate' ? Number(el.value) : el.value;
     saveMeta('settings');
-    if (k === 'voiceURI') render();
     toast('Gespeichert');
-    if (k !== 'autoSpeak') Speech.say("G'day mate, how ya going?");
+    if (k === 'speechRate') Speech.say(LANGS.en.test, null, 'en');
     return;
   }
+  if (el.id === 'imp-lang' && importState) { importState.lang = el.value; return; }
   if (el.dataset.action === 'stats-deck') { statsDeck = el.value; return renderStats(); }
   if (el.id === 'file-csv') return onCsvFile(el.files[0]);
   if (el.id === 'file-backup') return onBackupFile(el.files[0]);
   if (importState) {
-    if (el.id === 'imp-header') { importState.useHeader = el.checked; importState.name = $('#imp-name').value; return renderImportSheet(); }
-    if (el.dataset.map) { importState.map[el.dataset.map] = Number(el.value); importState.name = $('#imp-name').value; return renderImportSheet(); }
+    if (el.id === 'imp-header') { importState.useHeader = el.checked; importState.name = $('#imp-name').value; importState.lang = $('#imp-lang').value; return renderImportSheet(); }
+    if (el.dataset.map) { importState.map[el.dataset.map] = Number(el.value); importState.name = $('#imp-name').value; importState.lang = $('#imp-lang').value; return renderImportSheet(); }
   }
 });
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
@@ -1880,7 +1963,7 @@ document.addEventListener('keydown', e => {
   if (view !== 'study' || !study || e.target.matches('input, select, textarea')) return;
   if ((e.key === ' ' || e.key === 'Enter') && !study.revealed) { e.preventDefault(); reveal(); }
   else if (study.revealed && ['1', '2', '3', '4'].includes(e.key)) rate(Number(e.key));
-  else if (e.key === 's' && study.current) Speech.say(study.current.front, $('.front-row .speak'));
+  else if (e.key === 's' && study.current) Speech.say(study.current.front, $('.front-row .speak'), deckLang(study.deckId));
   else if (study.revealed && e.key === 'ArrowRight') rate(3);
   else if (study.revealed && e.key === 'ArrowLeft') rate(1);
   else if (e.key === 'z' || e.key === 'Backspace') undo();

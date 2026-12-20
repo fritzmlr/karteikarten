@@ -18,6 +18,10 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 - Lautsprecher-Knopf neben dem Wort und neben dem Beispielsatz: liest die Aussprache vor. Es nutzt die eingebaute Sprachausgabe des iPhones, offline und kostenlos, standardmäßig mit australischer Stimme. Unter Einstellungen → Aussprache lassen sich Stimme und Tempo wählen und das automatische Vorlesen einschalten.
 - Ist alles Fällige erledigt, holt „Weiter üben“ 20 neue Karten oder zieht die nächsten Wiederholungen vor. Das geht beliebig oft.
 
+## Sprachen und Stapel-Bibliothek
+- Jeder Stapel hat eine Sprache (🇬🇧 Englisch, 🇪🇸 Spanisch, 🇫🇷 Französisch) und wird mit passender Stimme vorgelesen. Beim Import errät die App die Sprache am Namen oder an Zeichen wie ñ, ¿ und ¡. Unter Einstellungen → Stapel lässt sie sich ändern.
+- **Bibliothek:** Das „+“ auf der Startseite zeigt fertige Stapel aus dem Ordner `decks/`, die sich mit einem Tipp laden lassen (zurzeit „Spanisch A1“, 217 Karten). Neue Stapel: CSV in `decks/` legen und in `decks/index.json` eintragen.
+
 ## Tagesziel und Motivation
 - **Tagesziel** (Standard 100 Karten, alle Stapel zusammen, in den Einstellungen änderbar). Jede Bewertung zählt, auch Bonus-Karten.
 - **Startseite:** Ring mit „x von 100“, Begrüßung, wie viele Karten noch fehlen und wie lange das ungefähr dauert. Dazu eine Wochenleiste mit Häkchen für jeden Tag mit erreichtem Ziel.
@@ -40,7 +44,7 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 - `tests/run-tests.mjs`: Tests der Lernlogik (`node tests/run-tests.mjs`)
 
 ## Updates
-Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v7`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
+Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v8`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
 
 ## So plant FSRS (Kurzfassung)
 - **Abrufwahrscheinlichkeit:** R(t, S) = (1 + F · t / S)^(−w20), mit F = 0,9^(−1/w20) − 1. Nach S Tagen ist R genau 90 %.

@@ -23,7 +23,7 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 - **Bibliothek:** Das „+“ auf der Startseite zeigt fertige Stapel aus dem Ordner `decks/`, die sich mit einem Tipp laden lassen (zurzeit „Spanisch A1“, 217 Karten). Neue Stapel: CSV in `decks/` legen und in `decks/index.json` eintragen.
 
 ## Tagesziel und Motivation
-- **Tagesziel** (Standard 100 Karten, alle Stapel zusammen, in den Einstellungen änderbar). Jede Bewertung zählt, auch Bonus-Karten.
+- **Tagesziel je Sprache** (Standard 🇬🇧 100, 🇪🇸 50; 0 = kein Ziel). Jede Bewertung zählt für die Sprache ihres Stapels, auch Bonus-Karten. Ein Tag zählt für die Serie, wenn alle Ziele erreicht sind; ist nur ein Teil geschafft, ist der Tag in der Wochenleiste halb gefüllt.
 - **Startseite:** Ring mit „x von 100“, Begrüßung, wie viele Karten noch fehlen und wie lange das ungefähr dauert. Dazu eine Wochenleiste mit Häkchen für jeden Tag mit erreichtem Ziel.
 - **Serie** 🔥: Tage am Stück mit erreichtem Ziel. Ab 18 Uhr warnt die App, wenn die Serie heute noch fehlt.
 - **Joker** 🧊: Für 7 Tage am Stück gibt es einen Joker, höchstens 2. Er rettet automatisch einen verpassten Tag. Reichen die Joker für eine Lücke nicht, werden keine verschwendet.
@@ -44,7 +44,7 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 - `tests/run-tests.mjs`: Tests der Lernlogik (`node tests/run-tests.mjs`)
 
 ## Updates
-Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v8`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
+Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v9`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
 
 ## So plant FSRS (Kurzfassung)
 - **Abrufwahrscheinlichkeit:** R(t, S) = (1 + F · t / S)^(−w20), mit F = 0,9^(−1/w20) − 1. Nach S Tagen ist R genau 90 %.

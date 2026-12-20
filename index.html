@@ -176,6 +176,14 @@ h2 { font-size: 13px; margin: 26px 4px 8px; color: var(--muted); font-weight: 60
 .ring .c span { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
 .ring.full .c b { color: var(--gold); }
 .goal-text { flex: 1; min-width: 0; }
+.goal-card.multi { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 16px 16px; }
+.goal-card.multi .hi { font-size: 14px; color: var(--muted); }
+.rings { display: flex; justify-content: space-around; gap: 10px; }
+.ring-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ring-col .ring { width: 104px; height: 104px; }
+.ring-lab { font-size: 13.5px; color: var(--muted); font-weight: 600; }
+.ring-lab.ok { color: var(--gold); }
+.week .half .dot { background: conic-gradient(var(--accent) 0 var(--p), var(--surface2) var(--p) 100%); }
 .goal-text .hi { font-size: 14px; color: var(--muted); }
 .goal-text .msg { font: 750 21px/1.2 var(--round); margin: 3px 0 5px; }
 .goal-text .sub { font-size: 13.5px; color: var(--muted); line-height: 1.35; }
@@ -956,8 +964,20 @@ if (Speech.ok) speechSynthesis.onvoiceschanged = () => { if (view === 'settings'
 const speakBtn = (what, label) => Speech.ok ? `<button class="speak" data-action="speak" data-what="${what}" aria-label="${label}">${ICON.speaker}</button>` : '';
 
 // ---------- Tagesziel, Serie, Joker, Belohnungen ----------
-const goal = () => S.settings.dailyGoal || 100;
+// Ziel je Sprache (0 = kein Ziel). Aktiv sind Sprachen, für die es Stapel mit Karten gibt.
+const langGoal = l => { const g = (S.settings.goals || {})[l]; return g != null ? g : l === 'en' ? (S.settings.dailyGoal || 100) : 50; };
+function activeLangs() {
+  const have = new Set(S.cards.map(c => c.deckId));
+  const ls = [...new Set(S.decks.filter(d => have.has(d.id)).map(d => LANGS[d.lang] ? d.lang : 'en'))].sort((a, b) => a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b));
+  const act = ls.filter(l => langGoal(l) > 0);
+  return act.length ? act : ['en'];
+}
+const goal = () => activeLangs().reduce((a, l) => a + langGoal(l), 0);
 const todayCount = () => todayLogs().length;
+const todayCountLang = l => todayLogs().filter(r => deckLang(r.deckId) === l).length;
+const langLeft = l => Math.max(0, langGoal(l) - todayCountLang(l));
+const totalLeft = () => activeLangs().reduce((a, l) => a + langLeft(l), 0);
+const allGoalsMet = () => totalLeft() === 0;
 const keyBefore = i => L.dayKeyBefore(Date.now(), S.settings.rollover, i);
 const metSet = () => new Set(Object.keys(S.meta.goalDays || {}));
 const freezeSet = () => new Set(Object.keys(S.meta.freezeDays || {}));
@@ -982,12 +1002,12 @@ function processMissedDays() {
 // Einmalig nach dem Laden des ganzen Verlaufs: frühere Tage mit erreichtem Ziel und Tagesrekord nachtragen
 function backfillGoals() {
   if (S.meta.goalBackfilled) return;
-  const roll = S.settings.rollover, per = new Map(), tk = todayKey();
-  for (const r of S.revlog) { const k = L.studyDayKey(r.ts, roll); per.set(k, (per.get(k) || 0) + 1); }
+  const roll = S.settings.rollover, tk = todayKey(), per = L.groupByDay(S.revlog, roll), langs = activeLangs();
+  const perLang = Object.fromEntries(langs.map(l => [l, L.groupByDay(S.revlog.filter(r => deckLang(r.deckId) === l), roll)]));
   let best = { n: 0, day: null };
-  for (const [k, n] of per) {
-    if (n >= goal()) S.meta.goalDays[k] = true;
-    if (k !== tk && n > best.n) best = { n, day: k };
+  for (const [k, v] of per) {
+    if (langs.every(l => ((perLang[l].get(k) || {}).n || 0) >= langGoal(l))) S.meta.goalDays[k] = true;
+    if (k !== tk && v.n > best.n) best = { n: v.n, day: k };
   }
   S.meta.best = best; S.meta.goalBackfilled = true;
   saveMeta('goalDays'); saveMeta('best'); saveMeta('goalBackfilled');
@@ -1023,12 +1043,25 @@ function weekHTML(streak) {
   const start = new Date(L.studyDayStart(now, roll));
   const wd = (start.getDay() + 6) % 7;               // Montag = 0
   const met = metSet(), frz = freezeSet(), names = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  // Anteil erreichter Sprachziele je Tag dieser Woche (für halb gefüllte Punkte)
+  const langs = activeLangs(), part = new Map();
+  if (langs.length > 1) {
+    const from = L.dayKeyBefore(now, roll, wd), logs = [];
+    for (let i = S.revlog.length - 1; i >= 0 && S.revlog[i].ts >= now - 8 * DAY; i--) logs.push(S.revlog[i]);
+    const per = Object.fromEntries(langs.map(l => [l, L.groupByDay(logs.filter(r => deckLang(r.deckId) === l), roll)]));
+    for (let j = 0; j <= wd; j++) {
+      const k = L.dayKeyBefore(now, roll, j); if (k < from) continue;
+      const ok = langs.filter(l => ((per[l].get(k) || {}).n || 0) >= langGoal(l)).length;
+      if (ok) part.set(k, ok / langs.length);
+    }
+  }
   let days = '';
   for (let j = 0; j < 7; j++) {
     const off = wd - j, k = L.dayKeyBefore(now, roll, off);
-    const cls = [off === 0 ? 'today' : '', off < 0 ? 'future' : '', met.has(k) ? 'met' : '', frz.has(k) ? 'frz' : ''].join(' ');
+    const half = !met.has(k) && part.get(k) > 0 && part.get(k) < 1;
+    const cls = [off === 0 ? 'today' : '', off < 0 ? 'future' : '', met.has(k) ? 'met' : '', frz.has(k) ? 'frz' : '', half ? 'half' : ''].join(' ');
     const inner = met.has(k) ? '✓' : frz.has(k) ? '🧊' : '';
-    days += `<div class="d ${cls}"><div class="dot">${inner}</div>${names[j]}</div>`;
+    days += `<div class="d ${cls}"${half ? ` style="--p:${Math.round(part.get(k) * 100)}%"` : ''}><div class="dot">${inner}</div>${names[j]}</div>`;
   }
   const fz = S.meta.freezes || 0;
   return `<div class="week"><div class="week-top"><span><b class="flame">🔥 ${streak}</b> ${streak === 1 ? 'Tag' : 'Tage'} Serie</span>
@@ -1085,9 +1118,10 @@ function milestoneText(c, g, combo) {
 // Nach jeder Bewertung: Ziel, Rekord, Meilensteine
 function afterRating(g) {
   study.combo = g > 1 ? (study.combo || 0) + 1 : 0;
-  const c = todayCount(), G = goal(), tk = todayKey();
+  const c = todayCount(), tk = todayKey(), lang = deckLang(study.deckId), cl = todayCountLang(lang), Gl = langGoal(lang);
+  const langs = activeLangs(), multi = langs.length > 1, flag = multi ? LANGS[lang].flag + ' ' : '';
   updateBadge();
-  if (c >= G && !S.meta.goalDays[tk]) {
+  if (allGoalsMet() && !S.meta.goalDays[tk]) {
     S.meta.goalDays[tk] = true; saveMeta('goalDays');
     const streak = goalStreak();
     let freezeEarned = false;
@@ -1095,6 +1129,12 @@ function afterRating(g) {
       S.meta.freezes = (S.meta.freezes || 0) + 1; S.meta.freezeEarnedDay = tk; saveMeta('freezes'); saveMeta('freezeEarnedDay'); freezeEarned = true;
     }
     return celebrate({ c, streak, freezeEarned });
+  }
+  // Ein Sprachziel geschafft, das andere noch offen
+  if (multi && Gl > 0 && cl === Gl && langs.includes(lang)) {
+    const rest = langs.filter(l => l !== lang && langLeft(l) > 0);
+    chime('milestone');
+    return toast(`${LANGS[lang].flag} ${LANGS[lang].name}-Ziel geschafft!` + (rest.length ? ` Jetzt noch ${rest.map(l => `${langLeft(l)} ${LANGS[l].name} ${LANGS[l].flag}`).join(' und ')}` : ''));
   }
   // Tagesrekord (erst wenn es einen nennenswerten alten Rekord gibt)
   if (S.meta.goalBackfilled) {
@@ -1105,25 +1145,26 @@ function afterRating(g) {
       if (announce) { chime('milestone'); return toast(`🏆 Neuer Tagesrekord: ${c} Karten!`); }
     }
   }
-  const m = milestoneText(c, G, study.combo);
-  if (m) { toast(m.t); if (m.sound) chime('milestone'); }
+  const m = milestoneText(cl, Gl > 0 ? Gl : 1e9, study.combo);
+  if (m) { toast((m.t.startsWith('🔥') ? '' : flag) + m.t); if (m.sound) chime('milestone'); }
 }
 function celebrate({ c, streak, freezeEarned }) {
   chime('goal'); confetti();
   const mins = Math.round(todayLogs().reduce((a, r) => a + (r.dur || 0), 0) / MIN);
   const el = $('#celebrate');
   el.innerHTML = `<div class="cele" role="dialog" aria-label="Tagesziel geschafft"><div class="big">🎉</div><h1>Tagesziel geschafft!</h1>
-    <p>${c} Karten in ${mins} Minuten.${S.settings.name ? ' Stark, ' + esc(S.settings.name) + '!' : ' Stark!'}</p>
+    <p>${activeLangs().length > 1 ? activeLangs().map(l => `${LANGS[l].flag} ${todayCountLang(l)}`).join(' · ') + ' Karten' : c + ' Karten'} in ${mins} Minuten.${S.settings.name ? ' Stark, ' + esc(S.settings.name) + '!' : ' Stark!'}</p>
     <div class="hero"><div class="acc"><b>🔥 ${streak}</b><span>${streak === 1 ? 'Tag' : 'Tage'} Serie</span></div>
       <div><b>${c}</b><span>Karten</span></div><div><b>🧊 ${S.meta.freezes || 0}</b><span>Joker</span></div></div>
     ${freezeEarned ? `<p class="extra">+1 Joker verdient für ${streak} Tage am Stück! 🧊</p>` : streak % FREEZE_EVERY ? `<p>Noch ${FREEZE_EVERY - streak % FREEZE_EVERY} ${FREEZE_EVERY - streak % FREEZE_EVERY === 1 ? 'Tag' : 'Tage'} bis zum nächsten Joker.</p>` : ''}
+    ${activeLangs().length > 1 ? '<p>Alle Tagesziele erreicht.</p>' : ''}
     <button class="btn primary" data-action="cele-close">Weiter lernen (Bonus)</button>
     <button class="btn" data-action="cele-home">Fertig für heute</button></div>`;
   el.hidden = false;
 }
 function updateBadge() {
   if (!S.settings.badge || !('setAppBadge' in navigator)) return;
-  const left = Math.max(0, goal() - todayCount());
+  const left = totalLeft();
   (left ? navigator.setAppBadge(left) : navigator.clearAppBadge()).catch(() => {});
 }
 
@@ -1282,9 +1323,18 @@ function renderDecks() {
     if (n > bestN) { best = d; bestN = n; }
     return { d, c, n };
   });
-  const c = todayCount(), G = goal(), streak = goalStreak(), gm = goalMessage(c, G, streak);
-  html += `<div class="goal-card">${ringHTML(c, G)}<div class="goal-text"><div class="hi">${esc(greeting())}</div>
-    <div class="msg">${gm.msg}</div><div class="sub">${gm.sub}</div></div></div>`;
+  const langs = activeLangs(), G = goal(), left = totalLeft(), streak = goalStreak();
+  const c = langs.length > 1 ? G - left + Math.max(0, todayCount() - G) * (left ? 0 : 1) : todayCount();
+  const gm = goalMessage(left ? G - left : Math.max(G, todayCount()), G, streak);
+  if (langs.length > 1) {
+    if (left) gm.sub = langs.filter(l => langLeft(l) > 0).map(l => `${LANGS[l].flag} noch ${langLeft(l)}`).join(' · ') + ` · ≈ ${minutesFor(left)} Min`;
+    html += `<div class="goal-card multi"><div class="hi">${esc(greeting())}</div><div class="rings">${langs.map(l =>
+      `<div class="ring-col">${ringHTML(todayCountLang(l), langGoal(l))}<div class="ring-lab ${langLeft(l) ? '' : 'ok'}">${LANGS[l].flag} ${LANGS[l].name}${langLeft(l) ? '' : ' ✓'}</div></div>`).join('')}</div>
+      <div class="goal-text"><div class="msg">${gm.msg}</div><div class="sub">${gm.sub}</div></div></div>`;
+  } else {
+    html += `<div class="goal-card">${ringHTML(c, G)}<div class="goal-text"><div class="hi">${esc(greeting())}</div>
+      <div class="msg">${gm.msg}</div><div class="sub">${gm.sub}</div></div></div>`;
+  }
   html += weekHTML(streak);
   if (revlogLoad.complete) {
     const P = projection(() => true, false);
@@ -1305,9 +1355,18 @@ function renderDecks() {
   }
   $('#main').innerHTML = html;
   // Großer Knopf unten im Daumenbereich
-  const left = G - c;
+  // Großer Knopf: Stapel der Sprache, in der am meisten fehlt
+  let target = best;
+  if (left > 0) {
+    const order = langs.filter(l => langLeft(l) > 0).sort((a, b) => langLeft(b) - langLeft(a));
+    for (const l of order) {
+      const cand = list.filter(x => (LANGS[x.d.lang] ? x.d.lang : 'en') === l && x.c.total).sort((a, b) => b.n - a.n)[0];
+      if (cand) { target = cand.d; break; }
+    }
+  }
+  const leftTxt = langs.length > 1 ? langs.filter(l => langLeft(l) > 0).map(l => `${langLeft(l)} ${LANGS[l].flag}`).join(' · ') : `${left} Karten`;
   const cta = left > 0
-    ? `<button class="cta" data-action="open-deck" data-id="${best.id}"><div><b>${c ? 'Weiter zum Tagesziel' : 'Los geht\'s!'}</b><span>noch ${left} Karten · ≈ ${minutesFor(left)} Min · ${esc(best.name)}</span></div>${ICON.play}</button>`
+    ? `<button class="cta" data-action="open-deck" data-id="${target.id}"><div><b>${todayCount() ? 'Weiter zum Tagesziel' : 'Los geht\'s!'}</b><span>noch ${leftTxt} · ≈ ${minutesFor(left)} Min · ${esc(target.name)}</span></div>${ICON.play}</button>`
     : `<button class="cta ${dueAll ? '' : 'calm'}" data-action="open-deck" data-id="${best.id}"><div><b>Bonus-Runde</b><span>Ziel geschafft · ${dueAll ? plural(dueAll, 'Karte', 'Karten') + ' noch fällig' : 'jede Karte extra zählt'}</span></div>${ICON.play}</button>`;
   renderTabs(cta);
 }
@@ -1326,7 +1385,7 @@ function showNext() {
   clearTimeout(doneTimer);
   let n = nextCard();
   // Tagesziel noch nicht erreicht: ohne Pause automatisch die nächste Runde starten
-  if (!n && todayCount() < goal()) {
+  if (!n && langLeft(deckLang(study.deckId)) > 0) {
     const how = extendSession();
     if (how) {
       study.lastId = null;
@@ -1344,10 +1403,12 @@ function showNext() {
   else Speech.stop();
 }
 function studyHeader(deck) {
-  const c = todayCount(), G = goal(), pct = Math.min(100, c / G * 100);
+  const lang = deckLang(deck.id), c = todayCountLang(lang), G = langGoal(lang), pct = G > 0 ? Math.min(100, c / G * 100) : 0;
+  const flag = activeLangs().length > 1 || lang !== 'en' ? LANGS[lang].flag + ' ' : '';
   const combo = study.combo >= 3 ? `<span class="combo" title="richtig in Folge">🔥${study.combo}</span>` : '';
+  const title = G <= 0 ? `${flag}Heute <b>${c}</b> Karten` : `${flag}${c >= G ? '🎉 Ziel geschafft · ' : 'Tagesziel '}<b>${c}</b>/${G}`;
   $('#top').innerHTML = `<div class="study-head"><button class="icon-btn" data-action="back" aria-label="Zurück zur Übersicht">${ICON.back}</button>
-    <div class="mid"><div class="title" title="${esc(deck.name)}">${c >= G ? '🎉 Ziel geschafft · ' : 'Tagesziel '}<b>${c}</b>/${G}</div><div class="progress"><i class="${c >= G ? 'over' : ''}" style="width:${pct}%"></i></div></div>
+    <div class="mid"><div class="title" title="${esc(deck.name)}">${title}</div><div class="progress"><i class="${G > 0 && c >= G ? 'over' : ''}" style="width:${pct}%"></i></div></div>
     <div class="spacer">${combo}</div></div>`;
 }
 function renderStudy(isNew) {
@@ -1398,7 +1459,7 @@ function renderDone(deck) {
   if (cnt.later) doneTimer = setTimeout(() => {
     if (view === 'study' && study && !study.current) { study.lastId = null; showNext(); }
   }, Math.max(1000, cnt.soonest - LEARN_AHEAD - Date.now() + 500));
-  const left = goal() - todayCount();
+  const left = langLeft(deckLang(deck.id));
   let html = `<div class="done"><div class="check">${ICON.check}</div><h1>${left > 0 ? 'Stapel leer' : 'Für heute fertig!'}</h1>`;
   if (!cnt.total) html += `<p>Dieser Stapel hat noch keine Karten.</p>`;
   else if (left > 0) html += `<p>Alles Fällige ist erledigt. Zum Tagesziel fehlen noch ${left} – lade weitere Karten oder nimm einen anderen Stapel.</p>`;
@@ -1538,7 +1599,8 @@ function renderStats() {
 
   const days = [];
   for (let j = 29; j >= 0; j--) { const k = L.dayKeyBefore(now, roll, j); days.push({ k, n: (byDay.get(k) || { n: 0 }).n }); }
-  const G = goal(), max = Math.max(1, G, ...days.map(d => d.n)) * 1.08;
+  const G = statsDeck === 'all' ? goal() : langGoal(deckLang(statsDeck)), max = Math.max(1, G, ...days.map(d => d.n)) * 1.08;
+  const isMet = d => statsDeck === 'all' ? !!S.meta.goalDays[d.k] : G > 0 && d.n >= G;
   const label = k => { const [y, m, d] = k.split('-'); return `${+d}.${+m}.`; };
 
   let nNew = 0, nLearn = 0, nMature = 0, rSum = 0, rCount = 0;
@@ -1558,7 +1620,7 @@ function renderStats() {
     <div class="tile"><div class="v">${streak}</div><div class="l">${streak === 1 ? 'Tag' : 'Tage'} Serie 🔥</div></div>
     <div class="tile"><div class="v">${today.n}</div><div class="l">Karten heute</div></div>
     <div class="tile"><div class="v">${Math.round(today.ms / MIN)}</div><div class="l">Minuten heute</div></div></div>`;
-  if (today.n < goal() && streak) html += `<div class="note" style="text-align:center">Noch ${goal() - today.n} Karten heute, dann wächst deine Serie auf ${streak + 1}.</div>`;
+  if (totalLeft() > 0 && streak) html += `<div class="note" style="text-align:center">Noch ${totalLeft()} Karten heute, dann wächst deine Serie auf ${streak + 1}.</div>`;
   html += projectionHTML(inSel);
   {
     const met = metSet(), frz = freezeSet();
@@ -1567,7 +1629,7 @@ function renderStats() {
     let met30 = 0; for (let j = 0; j < 30; j++) if (met.has(keyBefore(j))) met30++;
     const b = S.meta.best || { n: 0 };
     html += `<h2>Tagesziel</h2><div class="panel">
-      <div class="kv"><span class="k">Ziel pro Tag</span><span class="v">${goal()} Karten</span></div>
+      <div class="kv"><span class="k">Ziel pro Tag</span><span class="v">${activeLangs().length > 1 ? activeLangs().map(l => `${LANGS[l].flag} ${langGoal(l)}`).join(' · ') : goal() + ' Karten'}</span></div>
       <div class="kv"><span class="k">Aktuelle Serie</span><span class="v">🔥 ${streak} ${streak === 1 ? 'Tag' : 'Tage'}</span></div>
       <div class="kv"><span class="k">Längste Serie</span><span class="v">${Math.max(longest, streak)} ${Math.max(longest, streak) === 1 ? 'Tag' : 'Tage'}</span></div>
       <div class="kv"><span class="k">Ziel erreicht (letzte 30 Tage)</span><span class="v">${met30} von 30</span></div>
@@ -1575,10 +1637,10 @@ function renderStats() {
       <div class="kv"><span class="k">Joker</span><span class="v">🧊 ${S.meta.freezes || 0} von ${MAX_FREEZES}</span></div></div>
       <div class="note">Für ${FREEZE_EVERY} Tage am Stück mit erreichtem Ziel gibt es einen Joker. Verpasst du einen Tag, rettet er automatisch deine Serie.</div>`;
   }
-  const metDays = days.filter(d => d.n >= G).length;
+  const metDays = days.filter(isMet).length;
   html += `<h2>Letzte 30 Tage</h2><div class="panel"><div class="chart-wrap"><div class="goal-line" style="bottom:${G / max * 100}%"><span>Ziel ${G}</span></div>
     <div class="chart">${days.map((d, idx) =>
-    `<button data-action="bar" data-i="${idx}" class="${idx === 29 ? 'today' : ''} ${d.n >= G ? 'met' : ''}" aria-label="${label(d.k)}: ${d.n} Karten"><i style="height:${d.n ? Math.max(3, d.n / max * 100) : 0}%"></i></button>`).join('')}</div></div>
+    `<button data-action="bar" data-i="${idx}" class="${idx === 29 ? 'today' : ''} ${isMet(d) ? 'met' : ''}" aria-label="${label(d.k)}: ${d.n} Karten"><i style="height:${d.n ? Math.max(3, d.n / max * 100) : 0}%"></i></button>`).join('')}</div></div>
     <div class="chart-x"><span>${label(days[0].k)}</span><span>${label(days[15].k)}</span><span>heute</span></div>
     <div class="chart-info" id="chart-info">${days.some(d => d.n) ? `Gold = Tagesziel erreicht (${metDays}× in 30 Tagen) · Balken antippen` : 'Noch keine Wiederholungen'}</div></div>`;
   html += `<h2>Karten</h2><div class="panel"><div class="dist">
@@ -1604,7 +1666,8 @@ function renderSettings() {
   const num = (key, label, sub, min, max, stepv) => `<div class="row"><label for="set-${key}">${label}<small>${sub}</small></label>
     <input type="number" id="set-${key}" data-setting="${key}" value="${key === 'retention' ? Math.round(s[key] * 100) : s[key]}" min="${min}" max="${max}" step="${stepv || 1}" inputmode="numeric"></div>`;
   let html = `<h2>Motivation</h2><div class="panel">
-    ${num('dailyGoal', 'Tagesziel', 'Karten pro Tag, alle Stapel zusammen', 10, 1000)}
+    ${['en', ...new Set(S.decks.map(d => d.lang).filter(l => l && l !== 'en' && LANGS[l]))].map(l => `<div class="row"><label for="set-goal-${l}">${LANGS[l].flag} Tagesziel ${LANGS[l].name}<small>Karten pro Tag · 0 = kein Ziel</small></label>
+      <input type="number" id="set-goal-${l}" data-goal-lang="${l}" value="${langGoal(l)}" min="0" max="1000" inputmode="numeric"></div>`).join('')}
     <div class="row"><label for="set-name">Dein Name<small>für die Begrüßung</small></label>
       <input type="text" id="set-name" data-text-setting="name" value="${esc(s.name || '')}" maxlength="24" placeholder="optional" style="width:140px"></div>
     <label class="row toggle-row"><span style="flex:1">Erfolgs-Töne<small style="display:block;color:var(--faint);font-size:13px">bei Meilensteinen und beim Tagesziel</small></span>
@@ -1929,6 +1992,16 @@ document.addEventListener('change', e => {
     if (k === 'sounds' && el.checked) chime('milestone');
     return toast('Gespeichert');
   }
+  if (el.dataset.goalLang) {
+    const l = el.dataset.goalLang;
+    let v = Math.round(Math.min(1000, Math.max(0, Number(el.value) || 0)));
+    const goals = Object.assign({}, S.settings.goals, { [l]: v });
+    const others = activeLangs().filter(x => x !== l).some(x => (goals[x] != null ? goals[x] : langGoal(x)) > 0);
+    if (v === 0 && !others) { v = langGoal(l); el.value = v; return toast('Mindestens ein Tagesziel muss über 0 liegen'); }
+    S.settings.goals = goals; if (l === 'en') S.settings.dailyGoal = v || S.settings.dailyGoal;
+    saveMeta('settings'); updateBadge(); el.value = v;
+    return toast(v ? `${LANGS[l].flag} Tagesziel: ${v} Karten` : `${LANGS[l].flag} kein Tagesziel`);
+  }
   if (el.dataset.voiceLang) {
     const lg = el.dataset.voiceLang;
     S.settings.voices = Object.assign({}, S.settings.voices, { [lg]: el.value });
@@ -2015,6 +2088,7 @@ async function loadState() {
   S.meta = { lastBackup: null, extra: {}, hideInstallHint: false, goalDays: {}, freezeDays: {}, freezes: 0 };
   for (const m of meta) { if (m.key === 'settings') Object.assign(S.settings, m.value); else S.meta[m.key] = m.value; }
   S.meta.extra = S.meta.extra || {}; S.meta.goalDays = S.meta.goalDays || {}; S.meta.freezeDays = S.meta.freezeDays || {};
+  if (!S.settings.goals) S.settings.goals = { en: S.settings.dailyGoal || 100, es: 50, fr: 50 };
   makeSched();
 }
 window.addEventListener('error', e => toast('Fehler: ' + (e.message || 'unbekannt')));

@@ -22,6 +22,11 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 - Jeder Stapel hat eine Sprache (🇬🇧 Englisch, 🇪🇸 Spanisch, 🇫🇷 Französisch) und wird mit passender Stimme vorgelesen. Beim Import errät die App die Sprache am Namen oder an Zeichen wie ñ, ¿ und ¡. Unter Einstellungen → Stapel lässt sie sich ändern.
 - **Bibliothek:** Das „+“ auf der Startseite zeigt fertige Stapel aus dem Ordner `decks/`, die sich mit einem Tipp laden lassen (zurzeit „Spanisch A1“, 217 Karten). Neue Stapel: CSV in `decks/` legen und in `decks/index.json` eintragen.
 
+## Lernrichtung
+- Pro Stapel unter Einstellungen → Stapel: **Fremdsprache → Deutsch**, **Deutsch → Fremdsprache** oder **⇄ beide**. Bei „beide“ bekommt jedes Wort eine eigene Rückwärts-Karte mit eigenem Lernstand.
+- Beide Richtungen eines Worts kommen nie am selben Tag: Ist eine Richtung heute schon dran gewesen, wartet die andere bis morgen.
+- Abgeschaltete Richtungen werden nur pausiert, der Lernstand bleibt erhalten. Bei Rückwärts-Karten sitzt der Lautsprecher auf der Antwort, damit er nichts verrät.
+
 ## Tagesziel und Motivation
 - **Tagesziel je Sprache** (Standard 🇬🇧 100, 🇪🇸 50; 0 = kein Ziel). Jede Bewertung zählt für die Sprache ihres Stapels, auch Bonus-Karten. Ein Tag zählt für die Serie, wenn alle Ziele erreicht sind; ist nur ein Teil geschafft, ist der Tag in der Wochenleiste halb gefüllt.
 - **Startseite:** Ring mit „x von 100“, Begrüßung, wie viele Karten noch fehlen und wie lange das ungefähr dauert. Dazu eine Wochenleiste mit Häkchen für jeden Tag mit erreichtem Ziel.
@@ -44,7 +49,7 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 - `tests/run-tests.mjs`: Tests der Lernlogik (`node tests/run-tests.mjs`)
 
 ## Updates
-Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v10`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
+Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v11`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
 
 ## So plant FSRS (Kurzfassung)
 - **Abrufwahrscheinlichkeit:** R(t, S) = (1 + F · t / S)^(−w20), mit F = 0,9^(−1/w20) − 1. Nach S Tagen ist R genau 90 %.

@@ -330,6 +330,70 @@ test('Gruppierung nach Lerntag: sortiert und unsortiert gleich, Tageswechsel um 
   assert.deepEqual(plain(shuffled), plain(sorted));
 });
 
+console.log('\nPersönliche Parameter');
+{
+  // Künstliche Lernverläufe: geplant wird mit den Standardwerten (wie in der App), erinnert wird nach einem "wahren" Modell
+  function simulate(trueW, nCards, seed) {
+    let x = seed; const rnd = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const truth = createScheduler({ w: trueW }), plan = createScheduler(), log = [];
+    for (let k = 0; k < nCards; k++) {
+      let card = { ...fresh(), id: 'k' + k }, t = T0 + k * 3600000, rv = [];
+      for (let i = 0; i < 10; i++) {
+        let g;
+        if (!rv.length) { const u = rnd(); g = u < 0.1 ? 1 : u < 0.2 ? 2 : u < 0.8 ? 3 : 4; }
+        else {
+          const last = rv[rv.length - 1].t, m = L.replayMemory(rv, truth);
+          const R = t - last < DAY ? 1 : truth.forgettingCurve(Math.floor((t - last) / DAY), m.s);
+          if (rnd() < R) { const u = rnd(); g = u < 0.1 ? 2 : u < 0.9 ? 3 : 4; } else g = 1;
+        }
+        log.push({ cardId: card.id, ts: t, rating: g, prevState: card.state });
+        rv.push({ t, g });
+        const r = plan._step(card, g, t); card = r.card;
+        t += r.ivl * (0.8 + 0.6 * rnd());          // nicht immer pünktlich
+        if (t - T0 > 200 * DAY) break;
+      }
+    }
+    return log;
+  }
+  const trueW = L.DEFAULT_W.map((v, i) => i < 4 ? v * 2.5 : v);     // merkt sich alles 2,5x länger
+  const seqs = L.buildSequences(simulate(trueW, 500, 11));
+  const { train, test: hold } = L.splitSequences(seqs);
+
+  test('Verlauf: nur Karten ab dem ersten Lernen, sortiert, höchstens 64', () => {
+    const s2 = L.buildSequences([{ cardId: 'a', ts: 5, rating: 3, prevState: 2 }, { cardId: 'b', ts: 9, rating: 3, prevState: 2 }, { cardId: 'b', ts: 2, rating: 3, prevState: 0 }]);
+    assert.deepEqual(s2.map(q => q.id), ['b']); assert.deepEqual(s2[0].rv.map(r => r.t), [2, 9]);
+  });
+  test('Gedächtnis nachrechnen = Ergebnis des echten Lernens', () => {
+    let card = fresh(), t = T0; const rv = [];
+    for (const g of [3, 3, 1, 3, 4, 2]) { const r = sch._step(card, g, t); card = r.card; rv.push({ t, g }); t += Math.max(r.ivl, 3600000); }
+    const m = L.replayMemory(rv, sch);
+    assert.ok(Math.abs(m.s - card.s) < 1e-9 && Math.abs(m.d - card.d) < 1e-9, `${m.s} vs ${card.s}`);
+  });
+  test('Bewertung: das wahre Modell sagt die Antworten besser vorher als der Standard', () => {
+    const a = L.fsrsLoss(seqs, L.DEFAULT_W), b = L.fsrsLoss(seqs, trueW);
+    console.log(`       ${a.n} Vorhersagen · Log-Loss Standard ${a.loss.toFixed(4)} · wahr ${b.loss.toFixed(4)}`);
+    assert.ok(a.n >= L.MIN_PREDICTIONS && b.loss < a.loss);
+  });
+  test('Optimierer findet heraus, dass dieser Lerner sich länger erinnert', () => {
+    const opt = L.createOptimizer(train);
+    while (!opt.step()) {}
+    const w = opt.best, ev = L.evaluateParams(hold, w);
+    console.log(`       Prüfkarten: Log-Loss ${ev.before.toFixed(4)} → ${ev.after.toFixed(4)} (${(ev.gain * 100).toFixed(1)} % besser) · Start-Stabilität "Gut": Standard ${L.DEFAULT_W[2]} → ${w[2]} (wahr ${trueW[2].toFixed(2)})`);
+    console.log(`       Vorhersage daneben: ${(ev.errBefore * 100).toFixed(1)} → ${(ev.errAfter * 100).toFixed(1)} Prozentpunkte`);
+    assert.ok(ev.gain > 0.01, 'keine Verbesserung auf den Prüfkarten');
+    assert.ok(ev.errAfter < ev.errBefore, 'Abweichung nicht kleiner');
+    assert.ok(Math.abs(w[2] - trueW[2]) < Math.abs(L.DEFAULT_W[2] - trueW[2]), 'nicht in Richtung der Wahrheit');
+    for (let i = 0; i < 21; i++) assert.ok(w[i] >= L.W_LOWER[i] && w[i] <= L.W_UPPER[i], 'Grenze verletzt ' + i);
+  });
+  test('Bei einem Durchschnitts-Lerner bleibt es ungefähr beim Standard', () => {
+    const s3 = L.splitSequences(L.buildSequences(simulate(L.DEFAULT_W, 400, 5)));
+    const opt = L.createOptimizer(s3.train); while (!opt.step()) {}
+    const ev = L.evaluateParams(s3.test, opt.best);
+    console.log(`       Prüfkarten: ${(ev.gain * 100).toFixed(1)} % (nahe 0 erwartet; unter 0,5 % übernimmt die App nichts)`);
+    assert.ok(ev.gain > -0.02);
+  });
+}
+
 console.log('\nDatum');
 test('Lerntag wechselt um 4 Uhr', () => {
   const at = (h) => new Date(2026, 11, 10, h, 30).getTime();

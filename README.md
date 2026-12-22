@@ -56,6 +56,13 @@ Fällige Karten kommen nach FSRS-Empfehlung in der Reihenfolge ihrer Abrufwahrsc
 - **Diagramm:** bisheriger Verlauf (durchgezogen), Prognose (gestrichelt), Steigungsdreieck mit deinem Tempo, Zielmarken. Dazu: „Mit 10 neuen Karten mehr pro Tag: x Tage früher“.
 - Auf der Startseite steht kurz, wie viele Tage du noch durchziehen musst.
 
+## Lernrunden und Lernhilfen
+- **Lernrunden:** Nach 20 Karten (einstellbar, 0 = aus) kommt eine kurze Bilanz mit „Noch eine Runde“ oder „Fertig“, dazu die Wörter, die gleich wiederkommen.
+- **Beispielsatz:** Das gelernte Wort ist im Satz unterstrichen (auch bei Beugungen wie „comer“ → „Como“).
+- **Lückensatz:** Bei Karten Deutsch → Fremdsprache kann der Beispielsatz mit Lücke als Tipp eingeblendet werden.
+- **Schwierige Wörter:** Ab 4× vergessen erscheint der Hinweis, sich eine Eselsbrücke oder einen eigenen Satz zu überlegen.
+- **Ruhige Rückmeldung:** Nur wenige Meldungen (Halbzeit, noch 10, Ziele, Abzeichen); Level steht als schmale Zeile in der Ziel-Karte.
+
 ## Tests
 - `node tests/run-tests.mjs`: Lernlogik (FSRS, Abgleich mit py-fsrs, Optimierer, CSV, XP, Quests); mit `TZ=Australia/Sydney` zusätzlich die Zeitumstellung in NSW.
 - Browser-Tests (Playwright, iPhone-Ansicht) prüfen Lernen, Wischen, Import, Backup, Offline-Start, Update ohne Datenverlust, Ziele, Richtungen und Spiel-Elemente. Im Dezember 2026 kam ein unabhängiger Code-Check dazu; seine fünf Funde sind behoben.
@@ -67,7 +74,7 @@ Fällige Karten kommen nach FSRS-Empfehlung in der Reihenfolge ihrer Abrufwahrsc
 - `tests/run-tests.mjs`: Tests der Lernlogik (`node tests/run-tests.mjs`)
 
 ## Updates
-Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v17`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
+Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v18`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
 
 ## So plant FSRS (Kurzfassung)
 - **Abrufwahrscheinlichkeit:** R(t, S) = (1 + F · t / S)^(−w20), mit F = 0,9^(−1/w20) − 1. Nach S Tagen ist R genau 90 %.

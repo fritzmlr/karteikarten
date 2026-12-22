@@ -394,6 +394,25 @@ console.log('\nPersönliche Parameter');
   });
 }
 
+console.log('\nBeispielsatz');
+{
+  const hit = (ex, w) => L.exampleParts(ex, w).parts.filter(p => p.hit).map(p => p.t).join(' ');
+  test('Zielwort im Beispielsatz finden', () => {
+    assert.equal(hit('See you this arvo at the pub.', 'arvo'), 'arvo');
+    assert.equal(hit('I reckon it’ll rain later.', 'to reckon'), 'reckon');
+    assert.equal(hit('Como avena por la mañana.', 'comer'), 'Como');
+    assert.equal(hit('What time do you knock off today?', 'to knock off'), 'knock off');
+    assert.equal(hit('Me gusta el café.', 'el café'), 'café');
+    assert.equal(hit('¡Hola! ¿Qué tal?', 'hola'), 'Hola');
+    assert.equal(hit('Tengo veinte años.', 'tener'), 'Tengo');
+    assert.equal(hit('Chuck the tools in the back of the ute.', 'ute'), 'ute');
+  });
+  test('Kein Treffer: nichts markiert, Satz bleibt vollständig', () => {
+    const r = L.exampleParts('Voy al supermercado.', 'ir');
+    assert.equal(r.hits, 0); assert.equal(r.parts.map(p => p.t).join(''), 'Voy al supermercado.');
+  });
+}
+
 console.log('\nXP, Level, Quests');
 test('XP: echtes Lernen zählt, vorgezogene Karten kaum', () => {
   assert.equal(L.xpFor({ rating: 3, prevState: 0 }), 12);

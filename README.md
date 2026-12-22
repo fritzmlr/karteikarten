@@ -56,6 +56,10 @@ Fällige Karten kommen nach FSRS-Empfehlung in der Reihenfolge ihrer Abrufwahrsc
 - **Diagramm:** bisheriger Verlauf (durchgezogen), Prognose (gestrichelt), Steigungsdreieck mit deinem Tempo, Zielmarken. Dazu: „Mit 10 neuen Karten mehr pro Tag: x Tage früher“.
 - Auf der Startseite steht kurz, wie viele Tage du noch durchziehen musst.
 
+## Tests
+- `node tests/run-tests.mjs`: Lernlogik (FSRS, Abgleich mit py-fsrs, Optimierer, CSV, XP, Quests); mit `TZ=Australia/Sydney` zusätzlich die Zeitumstellung in NSW.
+- Browser-Tests (Playwright, iPhone-Ansicht) prüfen Lernen, Wischen, Import, Backup, Offline-Start, Update ohne Datenverlust, Ziele, Richtungen und Spiel-Elemente. Im Dezember 2026 kam ein unabhängiger Code-Check dazu; seine fünf Funde sind behoben.
+
 ## Dateien
 - `index.html`: die ganze App (Oberfläche, Logik, Speicher)
 - `sw.js`: Service Worker für den Offline-Betrieb

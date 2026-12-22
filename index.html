@@ -280,7 +280,9 @@ select, input[type=number], input[type=text] { background: var(--surface2); bord
 .deck-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .deck-row .name-line { flex: 1 1 100%; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deck-row select { padding: 8px 6px; }
-.deck-row select[data-deck-mode] { flex: 1 1 100%; }
+.deck-row select[data-deck-mode] { flex: 1 1 0; min-width: 0; }
+.deck-row .brk { flex-basis: 100%; height: 0; }
+.deck-row .small-btn { flex: 1 1 0; }
 .dir-tag { align-self: center; font: 700 12.5px var(--round); color: var(--accent); background: var(--accent-soft); border-radius: 99px; padding: 4px 11px; margin-bottom: 10px; }
 .ans-row { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
 .deck-row:last-child { border-bottom: 0; }
@@ -1098,11 +1100,11 @@ function goalMessage(c, g, streak) {
   const left = g - c, h = new Date().getHours(), mins = minutesFor(Math.max(0, left));
   if (left <= 0) return { msg: c >= g * 1.5 ? 'Wahnsinn – weit über dem Ziel!' : 'Tagesziel geschafft! 🎉', sub: c > g ? `${plural(c - g, 'Bonus-Karte', 'Bonus-Karten')} obendrauf. Jede weitere macht dich besser.` : 'Alles ab jetzt ist Bonus.' };
   if (streak > 0 && h >= 18) return { msg: `Rette deine Serie: noch ${left}!`, sub: `🔥 ${streak} ${streak === 1 ? 'Tag steht' : 'Tage stehen'} auf dem Spiel · ≈ ${mins} Min` };
-  if (c === 0) return { msg: `${g} Karten warten auf dich`, sub: `Fang mit 10 an – der Rest kommt von selbst. 5 Pausen à ${Math.ceil(g / 5)} Karten.` };
+  if (c === 0) return { msg: `${g} Karten warten auf dich`, sub: g > 25 ? `Fang mit 10 an – der Rest kommt von selbst. 5 Pausen à ${Math.ceil(g / 5)} Karten.` : `Das ist in ≈ ${mins} Min erledigt – leg los!` };
   if (left <= 10) return { msg: `Nur noch ${left}!`, sub: `Das ist in ${mins === 1 ? 'einer Minute' : mins + ' Minuten'} erledigt.` };
   if (c >= g * 0.75) return { msg: `Fast da – noch ${left}!`, sub: `≈ ${mins} Min bis zum Ziel` };
   if (c >= g / 2) return { msg: `Über die Hälfte! Noch ${left}.`, sub: `≈ ${mins} Min · eine Pause reicht fast` };
-  return { msg: `Noch ${left} Karten`, sub: `≈ ${mins} Min · ${Math.ceil(left / 20)} ${Math.ceil(left / 20) === 1 ? 'Pause' : 'Pausen'} à 20 Karten` };
+  return { msg: `Noch ${left} Karten`, sub: left > 20 ? `≈ ${mins} Min · ${Math.ceil(left / 20)} Pausen à 20 Karten` : `≈ ${mins} Min – eine Pause reicht` };
 }
 function ringHTML(c, g) {
   const R = 52, C = 2 * Math.PI * R, pct = Math.min(1, c / g);
@@ -1815,7 +1817,7 @@ function renderSettings() {
     html += `<h2>Stapel</h2><div class="panel">${S.decks.map(d => `<div class="deck-row"><div class="name-line">${esc(d.name)}</div>
       <select data-deck-mode="${d.id}" aria-label="Lernrichtung von ${esc(d.name)}">${['fwd', 'rev', 'both'].map(m => `<option value="${m}" ${(d.mode || 'fwd') === m ? 'selected' : ''}>${MODE_LABEL(m, d.lang)}</option>`).join('')}</select>
       <select data-deck-lang="${d.id}" aria-label="Sprache von ${esc(d.name)}" style="width:88px">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${(d.lang || 'en') === k ? 'selected' : ''}>${v.flag} ${k.toUpperCase()}</option>`).join('')}</select>
-      <button class="small-btn" data-action="deck-rename" data-id="${d.id}" style="flex:1">Umbenennen</button>
+      <span class="brk"></span><button class="small-btn" data-action="deck-rename" data-id="${d.id}">Umbenennen</button>
       <button class="small-btn danger" data-action="deck-delete" data-id="${d.id}">Löschen</button></div>`).join('')}</div>`;
   }
   html += `<h2>Speicher</h2><div class="panel"><div class="kv"><span class="k">Dauerhafter Speicher</span><span class="v" id="persist-state">…</span></div>

@@ -341,5 +341,37 @@ test('Lerntag wechselt um 4 Uhr', () => {
   assert.equal(L.dayKeyBefore(at(12), 4, 10), '2026-11-30');
 });
 
+// Zeitumstellung in NSW (nur wenn die Tests in der Zeitzone Sydney laufen: TZ=Australia/Sydney)
+if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Australia/Sydney') {
+  console.log('\nZeitumstellung (Australia/Sydney)');
+  const H = 3600000;
+  test('Sommerzeit-Ende 4.4.2027: der 25-Stunden-Tag wird richtig abgegrenzt', () => {
+    const t = new Date(2027, 3, 4, 10).getTime();          // So 4.4. 10 Uhr (Normalzeit)
+    assert.equal(L.studyDayKey(t, 4), '2027-04-04');
+    assert.equal(L.studyDayStart(t, 4), new Date(2027, 3, 4, 4).getTime());
+    assert.equal(L.studyDayEnd(t, 4) - L.studyDayStart(t, 4), 24 * H, 'von 4 bis 4 Uhr sind es nach der Umstellung 24 h');
+    assert.equal(L.studyDayStart(t, 4) - L.studyDayStart(t - 24 * H, 4), 25 * H, 'der Lerntag davor hatte 25 Stunden');
+    assert.equal(L.dayKeyBefore(new Date(2027, 3, 5, 12).getTime(), 4, 1), '2027-04-04');
+    assert.equal(L.dayKeyBefore(new Date(2027, 3, 5, 12).getTime(), 4, 2), '2027-04-03');
+  });
+  test('Sommerzeit-Beginn 4.10.2026: der 23-Stunden-Tag wird richtig abgegrenzt', () => {
+    const t = new Date(2026, 9, 3, 23).getTime();          // Sa 3.10. 23 Uhr
+    assert.equal(L.studyDayKey(t, 4), '2026-10-03');
+    assert.equal(L.studyDayEnd(t, 4), new Date(2026, 9, 4, 4).getTime());
+    assert.equal(L.studyDayEnd(t, 4) - L.studyDayStart(t, 4), 23 * H);
+  });
+  test('Serie über die Zeitumstellung hinweg reißt nicht', () => {
+    const now = new Date(2027, 3, 6, 12).getTime(), kb = i => L.dayKeyBefore(now, 4, i);
+    const met = new Set([kb(1), kb(2), kb(3), kb(4)]);     // 5.4., 4.4. (25-h-Tag), 3.4., 2.4.
+    assert.deepEqual([...met].sort(), ['2027-04-02', '2027-04-03', '2027-04-04', '2027-04-05']);
+    assert.equal(L.goalStreak(met, new Set(), kb(0), kb), 4);
+  });
+  test('Gruppierung nach Tag in der Umstellungsnacht', () => {
+    const logs = [new Date(2027, 3, 4, 1, 30), new Date(2027, 3, 4, 3, 30), new Date(2027, 3, 4, 4, 30), new Date(2027, 3, 4, 23)].map(d => ({ ts: d.getTime(), dur: 0, prevState: 2 }));
+    const g = Object.fromEntries([...L.groupByDay(logs, 4)].map(([k, v]) => [k, v.n]));
+    assert.deepEqual(g, { '2027-04-03': 2, '2027-04-04': 2 });
+  });
+}
+
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

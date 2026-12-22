@@ -1142,7 +1142,7 @@ function replaceCard(card) {
 let toastTimer, toastBusy = false;
 const toastQ = [];
 // Wichtige Erfolge (Quest, Level, Abzeichen, Truhe) werden nie verworfen; bei zu vielen Meldungen fallen zuerst Lob und Meilensteine weg
-const IMPORTANT = /^(✅|⬆️|🏅|🎁|🧊|🏆|🎉)/;
+const IMPORTANT = /^(✅|⬆️|🏅|🎁|🧊|🏆|🎉)|fehlgeschlagen|Fehler|konnte nicht|nicht gültig|keine gültige|Keine Verbindung/i;
 function toast(msg) {
   if (toastQ.some(x => x.m === msg) || $('#toast').textContent === msg && toastBusy) return;
   // Eine neue Level-Meldung ersetzt eine ältere, noch wartende (Level 3 macht "Level 2" überflüssig)
@@ -1479,10 +1479,18 @@ function xpFloat(x) {
   const el = document.createElement('div'); el.className = 'xpfloat'; el.textContent = `+${x} XP`;
   document.body.appendChild(el); setTimeout(() => el.remove(), 950);
 }
+// Ein Wort zählt als gelernt, wenn eine seiner Karten (vorwärts oder rückwärts) in der Wiederholung ist –
+// auch wenn eine Richtung gerade pausiert ist, denn ihr Lernstand bleibt erhalten.
 const wordsLearned = () => memoized('words', () => {
-  let learned = 0, mature = 0;
-  for (const c of S.cards) if (!c.susp && !isRev(c) && c.state === State.Review) { learned++; if (c.s >= 21) mature++; }
-  return { learned, mature };
+  const words = new Map();
+  for (const c of S.cards) {
+    if (c.state !== State.Review) continue;
+    const id = isRev(c) ? c.pair : c.id, w = words.get(id) || { m: false };
+    if (c.s >= 21) w.m = true;
+    words.set(id, w);
+  }
+  let mature = 0; for (const w of words.values()) if (w.m) mature++;
+  return { learned: words.size, mature };
 });
 
 // Tages-Quests (jeden Tag drei, fördern sinnvolles Lernen: neue Wörter, verteilte Runden, schwache Karten …)
@@ -1534,15 +1542,21 @@ function checkQuests() {
     addBonus(q.xp); chime('milestone');
     toast(`✅ Quest geschafft: ${q.icon} ${q.text} · +${q.xp} XP`);
   }
-  if (changed && g.quests.claimed.length >= qs.length && !(g.chest && g.chest.day === todayKey())) {
-    g.chest = { day: todayKey(), opened: false };
+  if (changed && g.quests.claimed.length >= qs.length && g.chestDay !== todayKey()) {
+    g.chestDay = todayKey(); g.chestsPending = pendingChests() + 1;
     toast('🎁 Alle Quests geschafft – deine Truhe wartet auf der Startseite!');
   }
   if (changed) saveMeta('game');
 }
+// Wartende Truhen (auch von früheren Tagen); alte Speicherform g.chest wird übernommen
+function pendingChests() {
+  const g = GM();
+  if (g.chest) { if (!g.chest.opened) { g.chestsPending = (g.chestsPending || 0) + 1; g.chestDay = g.chestDay || g.chest.day; } delete g.chest; }
+  return g.chestsPending || 0;
+}
 function openChest() {
-  const g = GM(); if (!g.chest || g.chest.opened) return;
-  g.chest.opened = true; g.chestsOpened = (g.chestsOpened || 0) + 1;
+  const g = GM(); if (pendingChests() < 1) return;
+  g.chestsPending--; g.chestsOpened = (g.chestsOpened || 0) + 1;
   const r = Math.random();
   let reward, txt;
   if (r < 0.06 && (S.meta.freezes || 0) < MAX_FREEZES) { S.meta.freezes = (S.meta.freezes || 0) + 1; saveMeta('freezes'); reward = '🧊 Joker!'; txt = 'Selten! Ein Joker rettet einmal deine Serie.'; }
@@ -1606,7 +1620,8 @@ function questsHTML() {
       ${q.goal > 1 && !ok ? `<div class="q-bar"><i style="width:${pr / q.goal * 100}%"></i></div>` : ''}</div>
       <div class="q-xp">${ok ? '✓' : q.goal > 1 ? `${pr}/${q.goal} · ` : ''}${ok ? '' : '+' + q.xp + ' XP'}</div></div>`;
   }
-  if (g.chest && g.chest.day === todayKey() && !g.chest.opened) html += `<button class="chest-btn" data-action="open-chest"><div class="big">🎁</div><div><b>Truhe öffnen</b><span>Alle Quests geschafft – was ist wohl drin?</span></div></button>`;
+  const pend = pendingChests();
+  if (pend > 0) html += `<button class="chest-btn" data-action="open-chest"><div class="big">🎁</div><div><b>Truhe öffnen${pend > 1 ? ` (${pend})` : ''}</b><span>Alle Quests geschafft – was ist wohl drin?</span></div></button>`;
   else if (done < qs.length) html += `<div class="note" style="margin:4px 0 6px">Alle drei geschafft? Dann wartet eine Überraschungs-Truhe 🎁</div>`;
   return html + `</div>`;
 }
@@ -2071,7 +2086,9 @@ function rate(g) {
   const log = { id: uid(), cardId: after.id, deckId: after.deckId, ts: now, rating: g, prevState: before.state,
     state: after.state, s: after.s, d: after.d, ivl: res.ivl, dur: Math.min(now - study.shownAt, 60000), ahead: study.currentAhead,
     xp, dir: isRev(before) ? 'rev' : undefined, lapsesBefore: before.lapses || 0 };
-  // Spielstand der Runde und Zähler für Abzeichen
+  // Spielstand der Runde und Zähler für Abzeichen (vorher sichern, damit Rückgängig alles zurücknehmen kann)
+  const gameBefore = JSON.parse(JSON.stringify(GM())), tkNow = todayKey();
+  const metaBefore = { goalDay: !!S.meta.goalDays[tkNow], freezes: S.meta.freezes || 0, freezeEarnedDay: S.meta.freezeEarnedDay, best: S.meta.best };
   const gm = GM(), hr = new Date(now).getHours();
   study.xp = (study.xp || 0) + xp; study.ok = (study.ok || 0) + (g > 1 ? 1 : 0); study.newSeen = (study.newSeen || 0) + (before.state === State.New ? 1 : 0);
   study.maxCombo = Math.max(study.maxCombo || 0, comboNow);
@@ -2082,7 +2099,7 @@ function rate(g) {
   if (xpTotal != null) xpTotal += xp;
   replaceCard(after);
   S.revlog.push(log);
-  study.undo.push({ before, logId: log.id, ahead: study.currentAhead });
+  study.undo.push({ before, logId: log.id, ahead: study.currentAhead, gameBefore, metaBefore, day: tkNow, combo: study.combo || 0, maxCombo: study.maxCombo || 0 });
   if (study.undo.length > 30) study.undo.shift();
   if (study.currentAhead && study.ahead > 0) study.ahead--;
   study.lastId = after.id;
@@ -2103,12 +2120,22 @@ function undo() {
   if (!u) return;
   replaceCard(u.before);
   const ul = S.revlog.find(r => r.id === u.logId);
+  if (u.gameBefore) {
+    const bonusDiff = (GM().bonusXp || 0) - (u.gameBefore.bonusXp || 0);
+    if (xpTotal != null) xpTotal -= bonusDiff;
+    S.meta.game = u.gameBefore;
+    if (u.day === todayKey() && !u.metaBefore.goalDay && S.meta.goalDays[u.day]) { delete S.meta.goalDays[u.day]; saveMeta('goalDays'); }
+    if ((S.meta.freezes || 0) !== u.metaBefore.freezes) { S.meta.freezes = u.metaBefore.freezes; S.meta.freezeEarnedDay = u.metaBefore.freezeEarnedDay; saveMeta('freezes'); saveMeta('freezeEarnedDay'); }
+    if (u.metaBefore.best) { S.meta.best = u.metaBefore.best; saveMeta('best'); }
+    saveMeta('game');
+  }
   if (ul) { if (xpTotal != null) xpTotal -= logXp(ul); study.xp = Math.max(0, (study.xp || 0) - logXp(ul)); study.ok = Math.max(0, (study.ok || 0) - (ul.rating > 1 ? 1 : 0)); if (ul.prevState === State.New) study.newSeen = Math.max(0, (study.newSeen || 0) - 1); }
   S.revlog = S.revlog.filter(r => r.id !== u.logId);
   if (!revlogLoad.complete) revlogLoad.removed.add(u.logId);
   if (u.ahead) study.ahead++;
   study.reviewed = Math.max(0, study.reviewed - 1);
-  study.combo = Math.max(0, (study.combo || 0) - 1);
+  study.combo = u.combo != null ? u.combo : Math.max(0, (study.combo || 0) - 1);
+  if (u.maxCombo != null) study.maxCombo = u.maxCombo;
   setTimeout(updateBadge, 0);
   save(DB.write({ cards: [u.before] }, { revlog: [u.logId] }));
   tapLock = 0;
@@ -2714,6 +2741,11 @@ async function loadFullRevlog(gen) {
   revlogLoad.complete = true;
   backfillGoals();
   computeXpTotal();
+  {
+    const g = GM(), first = S.revlog.length ? Math.ceil((Date.now() - S.revlog[0].ts) / DAY) + 1 : 0;
+    const longest = first ? L.longestStreak(metSet(), freezeSet(), Math.min(first, 3650), keyBefore) : 0;
+    if (longest > (g.bestStreak || 0)) { g.bestStreak = longest; saveMeta('game'); }
+  }
   setTimeout(checkBadges, 600);
   if (view === 'stats' || view === 'decks' || (view === 'settings' && !document.activeElement.matches('input, select'))) render();
   else if (view === 'study' && study && !study.current) renderStudy();

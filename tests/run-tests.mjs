@@ -394,6 +394,30 @@ console.log('\nPersönliche Parameter');
   });
 }
 
+console.log('\nXP, Level, Quests');
+test('XP: echtes Lernen zählt, vorgezogene Karten kaum', () => {
+  assert.equal(L.xpFor({ rating: 3, prevState: 0 }), 12);
+  assert.equal(L.xpFor({ rating: 3, prevState: 2 }), 10);
+  assert.equal(L.xpFor({ rating: 1, prevState: 2 }), 4);
+  assert.equal(L.xpFor({ rating: 3, prevState: 2, ahead: true }), 3);
+  assert.equal(L.xpFor({ rating: 3, prevState: 2, dir: 'rev' }), 12);
+  assert.equal(L.xpFor({ rating: 3, prevState: 2, combo: 12 }), 12);
+  assert.equal(L.xpFor({ rating: 3, prevState: 2, combo: 100 }), 15);
+});
+test('Level: 0 / 100 / 250 / 450 XP, Titel', () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(L.levelStart), [0, 100, 250, 450, 700]);
+  assert.equal(L.levelInfo(0).level, 1); assert.equal(L.levelInfo(99).level, 1); assert.equal(L.levelInfo(100).level, 2);
+  const i = L.levelInfo(300); assert.equal(i.level, 3); assert.equal(i.into, 50); assert.equal(i.need, 200);
+  assert.equal(L.levelTitle(1), 'Frischling'); assert.equal(L.levelTitle(6), 'Farmhand'); assert.equal(L.levelTitle(99), 'Legende');
+});
+test('Quests: gleicher Tag gleiche Auswahl, anderer Tag andere', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  assert.deepEqual(L.pickDaily(ids, '2026-12-22', 3), L.pickDaily(ids, '2026-12-22', 3));
+  const days = ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'].map(d => L.pickDaily(ids, d, 3).join());
+  assert.ok(new Set(days).size >= 4, days.join(' | '));
+  assert.equal(new Set(L.pickDaily(ids, '2026-12-22', 3)).size, 3);
+});
+
 console.log('\nDatum');
 test('Lerntag wechselt um 4 Uhr', () => {
   const at = (h) => new Date(2026, 11, 10, h, 30).getTime();

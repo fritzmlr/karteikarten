@@ -47,6 +47,12 @@ Vokabel-App für das iPhone als Web-App. Sie läuft offline und plant die Wieder
 ## Persönliche Parameter
 Ab 512 Wiederholungen mit mindestens einem Tag Abstand (Grenze wie in py-fsrs) kann die App die 21 FSRS-Parameter an dich anpassen (Einstellungen → Lernplanung, oder Hinweis auf der Startseite). Sie sagt für jede deiner Wiederholungen vorher, ob du die Karte noch wusstest, und optimiert die Parameter (Adam, Grenzen wie in py-fsrs, höchstens 64 Wiederholungen je Karte). Jede 5. Karte wird zurückgehalten und nur zum Prüfen benutzt: Die neuen Werte werden nur übernommen, wenn sie dort besser vorhersagen. Danach wird der Gedächtnisstand aller Karten aus dem Verlauf neu berechnet; geplante Termine bleiben. Alles rechnet auf dem Gerät, nichts wird hochgeladen. „Standardwerte verwenden“ setzt zurück.
 
+## Eselsbrücken und Karten bearbeiten
+Nach dem Aufdecken öffnet der Stift oben rechts die Karte: Eselsbrücke notieren oder Tippfehler beheben. Der Lernstand bleibt, wie er ist, und beide Richtungen eines Worts teilen sich den Text. Die Statistik zeigt unter „Deine schwierigsten Wörter“, wo sich eine Eselsbrücke lohnt.
+
+## Verteilung der Termine
+Abstände ab 3 Tagen dürfen leicht schwanken (Spielraum wie beim „Fuzz“ von FSRS). Die App wählt darin den Tag mit den wenigsten fälligen Karten. So entstehen keine Berge.
+
 ## Reihenfolge der Wiederholungen
 Fällige Karten kommen nach FSRS-Empfehlung in der Reihenfolge ihrer Abrufwahrscheinlichkeit: zuerst die, die am ehesten vergessen sind. Das gilt auch beim Vorziehen. Die Statistik zeigt unter „Fällig in den nächsten 14 Tagen“, wie viele Wiederholungen anstehen.
 
@@ -74,7 +80,7 @@ Fällige Karten kommen nach FSRS-Empfehlung in der Reihenfolge ihrer Abrufwahrsc
 - `tests/run-tests.mjs`: Tests der Lernlogik (`node tests/run-tests.mjs`)
 
 ## Updates
-Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v18`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
+Geänderte Dateien in `main` hochladen. GitHub Pages veröffentlicht sie nach etwa einer Minute. Die App lädt die neue Version im Hintergrund und zeigt sie beim nächsten Start. Bei jedem Update in `sw.js` die Versionsnummer (zurzeit `karteikarten-v19`) erhöhen: Dann holt sich die App die neuen Dateien sicher. Die Lerndaten bleiben dabei erhalten, sie liegen in der Datenbank auf dem Gerät.
 
 ## So plant FSRS (Kurzfassung)
 - **Abrufwahrscheinlichkeit:** R(t, S) = (1 + F · t / S)^(−w20), mit F = 0,9^(−1/w20) − 1. Nach S Tagen ist R genau 90 %.

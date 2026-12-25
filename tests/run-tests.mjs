@@ -394,18 +394,62 @@ console.log('\nPersönliche Parameter');
   });
 }
 
+console.log('\nLastverteilung');
+test('Spielraum: unter 3 Tagen keiner, sonst wie py-fsrs', () => {
+  assert.deepEqual(L.fuzzRange(1), [1, 1]); assert.deepEqual(L.fuzzRange(2), [2, 2]);
+  assert.deepEqual(L.fuzzRange(3), [2, 4]); assert.deepEqual(L.fuzzRange(10), [8, 12]); assert.deepEqual(L.fuzzRange(100), [93, 107]);
+});
+test('Voller Tag wird gemieden, leerer Kalender ändert nichts', () => {
+  assert.equal(L.balanceDays(10, () => 0), 10);
+  assert.equal(L.balanceDays(10, d => d === 10 ? 40 : d === 11 ? 3 : 20), 11);
+});
+test('Schwer < Gut < Leicht bleibt, Anzeige = Ergebnis, Berge werden kleiner', () => {
+  const run = balanced => {
+    const load = new Map(), s2 = createScheduler(balanced ? { loadOf: d => load.get(d) || 0 } : {});
+    for (let i = 0; i < 200; i++) {
+      let c = graduate(sch); c = Object.assign({}, c, { s: 8 + (i % 5) * 0.2, last: T0 - 8 * DAY, due: T0 });
+      const p = s2.preview(c, T0), d = g => days(p[g].ivl);
+      assert.ok(d(2) < d(3) && d(3) < d(4)); assert.equal(s2.review(c, 3, T0).ivl, p[3].ivl);
+      load.set(d(3), (load.get(d(3)) || 0) + 1);
+    }
+    return Math.max(...load.values());
+  };
+  const a = run(false), b = run(true);
+  console.log(`       vollster Tag: ${a} → ${b} Karten`);
+  assert.ok(b < a / 2);
+});
+test('Nachrechnen nutzt den ganzen Verlauf, der Optimierer höchstens 64', () => {
+  const log = Array.from({ length: 100 }, (_, i) => ({ cardId: 'x', ts: T0 + i * DAY, rating: 3, prevState: i ? 2 : 0 }));
+  assert.equal(L.buildSequences(log)[0].rv.length, 64); assert.equal(L.buildSequences(log, Infinity)[0].rv.length, 100);
+});
+
 console.log('\nBeispielsatz');
 {
-  const hit = (ex, w) => L.exampleParts(ex, w).parts.filter(p => p.hit).map(p => p.t).join(' ');
+  const hit = (ex, w, lang) => L.exampleParts(ex, w, lang).parts.filter(p => p.hit).map(p => p.t).join(' ');
   test('Zielwort im Beispielsatz finden', () => {
     assert.equal(hit('See you this arvo at the pub.', 'arvo'), 'arvo');
     assert.equal(hit('I reckon it’ll rain later.', 'to reckon'), 'reckon');
-    assert.equal(hit('Como avena por la mañana.', 'comer'), 'Como');
+    assert.equal(hit('Como avena por la mañana.', 'comer', 'es'), 'Como');
     assert.equal(hit('What time do you knock off today?', 'to knock off'), 'knock off');
     assert.equal(hit('Me gusta el café.', 'el café'), 'café');
     assert.equal(hit('¡Hola! ¿Qué tal?', 'hola'), 'Hola');
-    assert.equal(hit('Tengo veinte años.', 'tener'), 'Tengo');
+    assert.equal(hit('Tengo veinte años.', 'tener', 'es'), 'Tengo');
     assert.equal(hit('Chuck the tools in the back of the ute.', 'ute'), 'ute');
+  });
+  test('Spanische Verben gebeugt erkennen (unregelmäßig und Vokalwechsel)', () => {
+    const es = (ex, w) => L.exampleParts(ex, w, 'es').parts.filter(p => p.hit).map(p => p.t).join(' ');
+    for (const [ex, w, want] of [['Soy alemán.', 'ser', 'Soy'], ['Voy al supermercado.', 'ir', 'Voy'], ['¿Puedo pagar con tarjeta?', 'poder', 'Puedo'],
+      ['Juego al fútbol americano.', 'jugar', 'Juego'], ['No entiendo. ¿Puedes repetir?', 'entender', 'entiendo'], ['Conozco a Pablo desde hace años.', 'conocer', 'Conozco'],
+      ['Duermo ocho horas.', 'dormir', 'Duermo'], ['Cierro la puerta.', 'cerrar', 'Cierro'], ['No sé.', 'saber', 'sé'], ['Pan y agua.', 'y', 'y'],
+      ['Como avena por la mañana.', 'comer', 'Como'], ['Estoy cansado. Esta mesa.', 'la mesa', 'mesa'], ['El menú del día cuesta doce euros.', 'el menú del día', 'menú día']])
+      assert.equal(es(ex, w), want, w);
+  });
+  test('Keine Fehltreffer, Bindestrich und Endungen', () => {
+    assert.equal(hit('Hot chips with chicken salt, please.', 'hot chips'), 'Hot chips');
+    assert.equal(hit('Wear your hi-vis near the road.', 'hi-vis'), 'hi vis');
+    assert.equal(hit('Have you ever welded before?', 'to weld'), 'welded');
+    assert.equal(hit('Leave the engine idling.', 'to idle'), 'idling');
+    assert.equal(hit('The nut’s stripped.', 'nut'), 'nut’s');
   });
   test('Kein Treffer: nichts markiert, Satz bleibt vollständig', () => {
     const r = L.exampleParts('Voy al supermercado.', 'ir');
